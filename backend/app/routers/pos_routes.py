@@ -17,10 +17,11 @@ from app.models import (
     SaleReturnLine,
     ServiceBundleItem,
     Shift,
+    StockMovement,
     User,
     Vehicle,
 )
-from app.stock_service import deduct_sale_item_stock
+from app.stock_service import adjust_stock, deduct_sale_item_stock
 
 router = APIRouter(prefix="/api/pos", tags=["pos"])
 
@@ -32,8 +33,15 @@ def _utcnow() -> datetime:
 def _next_number(db: Session, model, col, prefix: str) -> str:
     today = _utcnow().strftime("%Y%m%d")
     base = f"{prefix}-{today}-"
-    count = db.query(model).filter(col.like(f"{base}%")).count()
-    return f"{base}{count + 1:04d}"
+    last = db.query(col).filter(col.like(f"{base}%")).order_by(col.desc()).first()
+    if last and last[0]:
+        try:
+            seq = int(last[0].rsplit("-", 1)[-1]) + 1
+        except ValueError:
+            seq = db.query(model).filter(col.like(f"{base}%")).count() + 1
+    else:
+        seq = 1
+    return f"{base}{seq:04d}"
 
 
 class ShiftOpenIn(BaseModel):
@@ -115,7 +123,19 @@ def _serialize_shift(db: Session, s: Shift) -> dict:
         returns = [r for r in returns if r.created_at <= s.closed_at]
     cash_refunds = sum(r.total_refund_fils for r in returns if r.refund_method == "cash")
     total_refunds = sum(r.total_refund_fils for r in returns)
-    expected_cash = s.opening_cash_fils + by_method["cash"] - cash_refunds
+
+    acct_q = db.query(CustomerLedger).filter(
+        CustomerLedger.branch_id == s.branch_id,
+        CustomerLedger.entry_type == "payment",
+        CustomerLedger.payment_method == "cash",
+        CustomerLedger.created_at >= s.opened_at,
+    )
+    acct_payments = acct_q.all()
+    if s.closed_at:
+        acct_payments = [e for e in acct_payments if e.created_at <= s.closed_at]
+    cash_account_payments = sum(-e.amount_fils for e in acct_payments if e.amount_fils < 0)
+
+    expected_cash = s.opening_cash_fils + by_method["cash"] + cash_account_payments - cash_refunds
 
     return {
         "id": s.id,
@@ -481,13 +501,13 @@ def checkout(
             db.query(SaleLine).filter(SaleLine.sale_id == sale.id).delete()
             sale.lines = lines
             sale.subtotal_fils = subtotal
-        if body.customer_id is not None:
+        if "customer_id" in body.model_fields_set:
             sale.customer_id = body.customer_id
-        if body.vehicle_id is not None:
+        if "vehicle_id" in body.model_fields_set:
             sale.vehicle_id = body.vehicle_id
-        if body.odometer is not None:
+        if "odometer" in body.model_fields_set:
             sale.odometer = body.odometer
-        if body.ticket_notes:
+        if "ticket_notes" in body.model_fields_set:
             sale.ticket_notes = body.ticket_notes.strip()
         disc = max(0, min(body.discount_fils, sale.subtotal_fils))
         sale.discount_fils = disc
@@ -521,6 +541,7 @@ def checkout(
         sale.shift_id = open_shift_row.id
 
     paid_total = 0
+    non_cash_total = 0
     credit_amount = 0
     for p in body.payments:
         if p.method not in {"cash", "knet", "link", "card", "credit"}:
@@ -528,11 +549,16 @@ def checkout(
         if p.amount_fils <= 0:
             raise HTTPException(status_code=400, detail="Payment amount must be positive")
         paid_total += p.amount_fils
+        if p.method != "cash":
+            non_cash_total += p.amount_fils
         if p.method == "credit":
             credit_amount += p.amount_fils
 
     if paid_total < sale.total_fils:
         raise HTTPException(status_code=400, detail="Paid amount is less than invoice total")
+
+    if non_cash_total > sale.total_fils:
+        raise HTTPException(status_code=400, detail="Non-cash payments cannot exceed invoice total")
 
     if credit_amount > 0 and not sale.customer_id:
         raise HTTPException(status_code=400, detail="Customer is required for Credit / Account payment")
@@ -616,6 +642,10 @@ def create_return(
     if body.refund_method == "credit" and not sale.customer_id:
         raise HTTPException(status_code=400, detail="Customer required to refund to credit account")
 
+    prior_refunds = sum(r.total_refund_fils for r in db.query(SaleReturn).filter(SaleReturn.sale_id == sale.id).all())
+    max_remaining_refund = max(0, sale.total_fils - prior_refunds)
+    discount_ratio = (sale.total_fils / sale.subtotal_fils) if sale.subtotal_fils > 0 else 1.0
+
     line_map = {ln.id: ln for ln in sale.lines}
     total_refund = 0
     return_lines: list[SaleReturnLine] = []
@@ -629,8 +659,9 @@ def create_return(
         remaining = round(sale_line.qty - sale_line.returned_qty, 4)
         if rl.qty > remaining + 1e-6:
             raise HTTPException(status_code=400, detail=f"Return qty exceeds remaining qty ({remaining})")
-        # Proportional refund based on line_total_fils
-        line_refund = int(round((sale_line.line_total_fils / sale_line.qty) * rl.qty))
+        # Proportional refund net of invoice-level discount
+        raw_refund = int(round((sale_line.line_total_fils / sale_line.qty) * rl.qty * discount_ratio))
+        line_refund = min(raw_refund, max(0, max_remaining_refund - total_refund))
         sale_line.returned_qty = round(sale_line.returned_qty + rl.qty, 4)
         total_refund += line_refund
         return_lines.append(
@@ -657,7 +688,38 @@ def create_return(
     db.flush()
 
     if body.restock_parts:
+        orig_movements = (
+            db.query(StockMovement)
+            .filter(
+                StockMovement.reference_type == "sale",
+                StockMovement.reference_id == sale.id,
+                StockMovement.movement_type == "sale_out",
+            )
+            .all()
+        )
         for rl in return_lines:
+            sale_line = line_map[rl.sale_line_id]
+            if sale_line.item_type == "service":
+                tag = f"(bundle: {sale_line.sku})"
+                matched = [m for m in orig_movements if tag in (m.notes or "")]
+                if matched:
+                    ratio = rl.qty / sale_line.qty if sale_line.qty else 0.0
+                    for m in matched:
+                        part = db.query(Item).filter(Item.id == m.item_id).first()
+                        if part:
+                            adjust_stock(
+                                db,
+                                branch_id=sale.branch_id,
+                                item=part,
+                                qty_delta=abs(m.qty_delta) * ratio,
+                                movement_type="return_in",
+                                unit_cost_fils=m.unit_cost_fils,
+                                reference_type="sale",
+                                reference_id=sale.id,
+                                notes=f"Return {ret.return_no} for {sale.invoice_no} {tag}",
+                                user_id=user.id,
+                            )
+                    continue
             item = (
                 db.query(Item)
                 .options(joinedload(Item.bundle_parts).joinedload(ServiceBundleItem.part_item))

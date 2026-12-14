@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Wrench, KeyRound, Lock } from 'lucide-react';
 import { api, setToken } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr } from '../lib/i18n';
 import { Lang, User } from '../types';
 
 interface Props {
@@ -36,7 +36,7 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
       setToken(data.access_token);
       onSuccess(data.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed');
+      setError(err instanceof Error ? err.message : t(lang, 'Sign in failed', 'فشل تسجيل الدخول'));
     } finally {
       setLoading(false);
     }
@@ -140,11 +140,11 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
         </form>
 
         <div className="mt-6 pt-4 border-t text-xs text-slate-500 space-y-1">
-          <div className="font-semibold text-slate-700">Demo Accounts:</div>
-          <div>Admin: <span className="font-mono">admin / admin123</span> (PIN 1111)</div>
-          <div>Manager: <span className="font-mono">manager / manager123</span> (PIN 2222)</div>
-          <div>Cashier: <span className="font-mono">cashier / cashier123</span> (PIN 1234)</div>
-          <div>Storekeeper: <span className="font-mono">storekeeper / store123</span> (PIN 3333)</div>
+          <div className="font-semibold text-slate-700">{t(lang, 'Demo Accounts:', 'حسابات تجريبية:')}</div>
+          <div>{t(lang, 'Admin:', 'مدير النظام:')} <span className="font-mono">admin / admin123</span> ({t(lang, 'PIN', 'الرمز')} 1111)</div>
+          <div>{t(lang, 'Manager:', 'مدير الفرع:')} <span className="font-mono">manager / manager123</span> ({t(lang, 'PIN', 'الرمز')} 2222)</div>
+          <div>{t(lang, 'Cashier:', 'كاشير:')} <span className="font-mono">cashier / cashier123</span> ({t(lang, 'PIN', 'الرمز')} 1234)</div>
+          <div>{t(lang, 'Storekeeper:', 'أمين مخزن:')} <span className="font-mono">storekeeper / store123</span> ({t(lang, 'PIN', 'الرمز')} 3333)</div>
         </div>
       </div>
     </div>

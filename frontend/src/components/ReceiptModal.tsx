@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { Lang, Sale } from '../types';
 import { formatKwd } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trItemType, trMethod } from '../lib/i18n';
 
 interface Props {
   sale: Sale;
@@ -54,20 +54,20 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
                 {sale.branch_phone && <div className="text-[11px] text-slate-600">{sale.branch_phone}</div>}
               </div>
               <div className="space-y-0.5 border-b border-dashed pb-2 mb-2">
-                <div className="flex justify-between"><span>Inv:</span><span className="font-bold">{sale.invoice_no}</span></div>
-                <div className="flex justify-between"><span>Date:</span><span>{new Date(sale.created_at).toLocaleString()}</span></div>
-                <div className="flex justify-between"><span>Cashier:</span><span>{sale.cashier_name}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'Inv:', 'الفاتورة:')}</span><span className="font-bold">{sale.invoice_no}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'Date:', 'التاريخ:')}</span><span>{new Date(sale.created_at).toLocaleString()}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'Cashier:', 'الكاشير:')}</span><span>{sale.cashier_name}</span></div>
                 {sale.customer_name && (
-                  <div className="flex justify-between"><span>Customer:</span><span>{sale.customer_name}</span></div>
+                  <div className="flex justify-between"><span>{t(lang, 'Customer:', 'العميل:')}</span><span>{sale.customer_name}</span></div>
                 )}
                 {sale.vehicle_plate && (
                   <div className="flex justify-between">
-                    <span>Vehicle:</span>
+                    <span>{t(lang, 'Vehicle:', 'المركبة:')}</span>
                     <span>{sale.vehicle_plate} {sale.vehicle_make ?? ''} {sale.vehicle_model ?? ''}</span>
                   </div>
                 )}
-                {sale.odometer && (
-                  <div className="flex justify-between"><span>Odometer:</span><span>{sale.odometer.toLocaleString()} km</span></div>
+                {sale.odometer != null && (
+                  <div className="flex justify-between"><span>{t(lang, 'Odometer:', 'العداد:')}</span><span>{sale.odometer.toLocaleString()} {t(lang, 'km', 'كم')}</span></div>
                 )}
               </div>
               <div className="space-y-1.5 border-b border-dashed pb-2 mb-2">
@@ -82,24 +82,24 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
                 ))}
               </div>
               <div className="space-y-1 border-b border-dashed pb-2 mb-2">
-                <div className="flex justify-between"><span>Subtotal</span><span>{formatKwd(sale.subtotal_fils)}</span></div>
+                <div className="flex justify-between"><span>{tr('subtotal', lang)}</span><span>{formatKwd(sale.subtotal_fils)}</span></div>
                 {sale.discount_fils > 0 && (
-                  <div className="flex justify-between text-emerald-700"><span>Discount</span><span>-{formatKwd(sale.discount_fils)}</span></div>
+                  <div className="flex justify-between text-emerald-700"><span>{tr('discount', lang)}</span><span>-{formatKwd(sale.discount_fils)}</span></div>
                 )}
-                <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatKwd(sale.total_fils)}</span></div>
+                <div className="flex justify-between font-bold text-sm"><span>{tr('total', lang)}</span><span>{formatKwd(sale.total_fils)}</span></div>
               </div>
               <div className="space-y-0.5 border-b border-dashed pb-2 mb-2">
                 {sale.payments.map((p) => (
                   <div key={p.id} className="flex justify-between uppercase">
-                    <span>{p.method}</span>
+                    <span>{trMethod(p.method, lang)}</span>
                     <span>{formatKwd(p.amount_fils)}</span>
                   </div>
                 ))}
                 {sale.change_fils > 0 && (
-                  <div className="flex justify-between font-semibold"><span>CHANGE</span><span>{formatKwd(sale.change_fils)}</span></div>
+                  <div className="flex justify-between font-semibold"><span>{tr('change', lang)}</span><span>{formatKwd(sale.change_fils)}</span></div>
                 )}
               </div>
-              {sale.ticket_notes && <div className="text-[11px] text-slate-600 mb-2">Notes: {sale.ticket_notes}</div>}
+              {sale.ticket_notes && <div className="text-[11px] text-slate-600 mb-2">{t(lang, 'Notes:', 'ملاحظات:')} {sale.ticket_notes}</div>}
               <div className="text-center text-[11px] text-slate-500">Thank you for your business / شكراً لزيارتكم</div>
             </div>
           ) : (
@@ -112,26 +112,26 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
                   {sale.branch_phone && <div className="text-xs text-slate-500">{sale.branch_phone}</div>}
                 </div>
                 <div className="text-end">
-                  <div className="text-xs uppercase tracking-wide text-slate-500">Garage & Parts Invoice</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-500">{t(lang, 'Garage & Parts Invoice', 'فاتورة الكراج وقطع الغيار')}</div>
                   <div className="text-lg font-bold">{sale.invoice_no}</div>
                   <div className="text-xs text-slate-500">{new Date(sale.created_at).toLocaleString()}</div>
-                  <div className="text-xs text-slate-500">Cashier: {sale.cashier_name}</div>
+                  <div className="text-xs text-slate-500">{t(lang, 'Cashier:', 'الكاشير:')} {sale.cashier_name}</div>
                 </div>
               </div>
 
               {(sale.customer_name || sale.vehicle_plate) && (
                 <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg mb-4 text-xs">
                   <div>
-                    <div className="text-slate-500 uppercase font-semibold">Customer</div>
-                    <div className="font-medium text-slate-900">{sale.customer_name ?? 'Walk-in'}</div>
+                    <div className="text-slate-500 uppercase font-semibold">{tr('customer', lang)}</div>
+                    <div className="font-medium text-slate-900">{sale.customer_name ?? tr('walkIn', lang)}</div>
                     {sale.customer_phone && <div className="text-slate-600">{sale.customer_phone}</div>}
                   </div>
                   <div>
-                    <div className="text-slate-500 uppercase font-semibold">Vehicle</div>
+                    <div className="text-slate-500 uppercase font-semibold">{tr('vehicle', lang)}</div>
                     <div className="font-medium text-slate-900">
                       {sale.vehicle_plate ? `${sale.vehicle_plate} — ${sale.vehicle_make ?? ''} ${sale.vehicle_model ?? ''} ${sale.vehicle_year ?? ''}` : '—'}
                     </div>
-                    {sale.odometer && <div className="text-slate-600">Odometer: {sale.odometer.toLocaleString()} km</div>}
+                    {sale.odometer != null && <div className="text-slate-600">{t(lang, 'Odometer:', 'العداد:')} {sale.odometer.toLocaleString()} {t(lang, 'km', 'كم')}</div>}
                   </div>
                 </div>
               )}
@@ -139,12 +139,12 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
               <table className="w-full border-collapse mb-4">
                 <thead>
                   <tr className="border-b bg-slate-50 text-xs text-slate-600">
-                    <th className="py-2 px-2 text-start">SKU</th>
-                    <th className="py-2 px-2 text-start">Item / Service</th>
-                    <th className="py-2 px-2 text-start">Type</th>
-                    <th className="py-2 px-2 text-end">Qty</th>
-                    <th className="py-2 px-2 text-end">Unit Price</th>
-                    <th className="py-2 px-2 text-end">Total</th>
+                    <th className="py-2 px-2 text-start">{t(lang, 'SKU', 'الرمز')}</th>
+                    <th className="py-2 px-2 text-start">{t(lang, 'Item / Service', 'الصنف / الخدمة')}</th>
+                    <th className="py-2 px-2 text-start">{t(lang, 'Type', 'النوع')}</th>
+                    <th className="py-2 px-2 text-end">{t(lang, 'Qty', 'الكمية')}</th>
+                    <th className="py-2 px-2 text-end">{t(lang, 'Unit Price', 'سعر الوحدة')}</th>
+                    <th className="py-2 px-2 text-end">{tr('total', lang)}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -152,10 +152,10 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
                     <tr key={ln.id} className="border-b text-xs">
                       <td className="py-2 px-2 font-mono">{ln.sku}</td>
                       <td className="py-2 px-2">
-                        <div className="font-medium">{ln.item_name_en}</div>
-                        <div className="text-slate-500">{ln.item_name_ar}</div>
+                        <div className="font-medium">{lang === 'ar' ? ln.item_name_ar : ln.item_name_en}</div>
+                        <div className="text-slate-500">{lang === 'ar' ? ln.item_name_en : ln.item_name_ar}</div>
                       </td>
-                      <td className="py-2 px-2 uppercase">{ln.item_type}</td>
+                      <td className="py-2 px-2 uppercase">{trItemType(ln.item_type, lang)}</td>
                       <td className="py-2 px-2 text-end">{ln.qty}</td>
                       <td className="py-2 px-2 text-end">{formatKwd(ln.unit_price_fils)}</td>
                       <td className="py-2 px-2 text-end font-semibold">{formatKwd(ln.line_total_fils)}</td>
@@ -167,24 +167,24 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
               <div className="flex justify-between items-start">
                 <div className="text-xs text-slate-600 max-w-sm">
                   {sale.ticket_notes && (
-                    <div><span className="font-semibold text-slate-800">Notes:</span> {sale.ticket_notes}</div>
+                    <div><span className="font-semibold text-slate-800">{t(lang, 'Notes:', 'ملاحظات:')}</span> {sale.ticket_notes}</div>
                   )}
-                  <div className="mt-2 font-semibold text-slate-800">Payments:</div>
+                  <div className="mt-2 font-semibold text-slate-800">{t(lang, 'Payments:', 'المدفوعات:')}</div>
                   {sale.payments.map((p) => (
                     <div key={p.id} className="uppercase">
-                      {p.method}: {formatKwd(p.amount_fils)} {p.reference ? `(${p.reference})` : ''}
+                      {trMethod(p.method, lang)}: {formatKwd(p.amount_fils)} {p.reference ? `(${p.reference})` : ''}
                     </div>
                   ))}
                 </div>
                 <div className="w-64 space-y-1 text-sm">
-                  <div className="flex justify-between"><span className="text-slate-600">Subtotal</span><span>{formatKwd(sale.subtotal_fils)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-600">{tr('subtotal', lang)}</span><span>{formatKwd(sale.subtotal_fils)}</span></div>
                   {sale.discount_fils > 0 && (
-                    <div className="flex justify-between text-emerald-700"><span>Discount</span><span>-{formatKwd(sale.discount_fils)}</span></div>
+                    <div className="flex justify-between text-emerald-700"><span>{tr('discount', lang)}</span><span>-{formatKwd(sale.discount_fils)}</span></div>
                   )}
-                  <div className="flex justify-between font-bold text-base border-t pt-1"><span>Total</span><span>{formatKwd(sale.total_fils)}</span></div>
-                  <div className="flex justify-between text-xs text-slate-600"><span>Paid</span><span>{formatKwd(sale.paid_fils)}</span></div>
+                  <div className="flex justify-between font-bold text-base border-t pt-1"><span>{tr('total', lang)}</span><span>{formatKwd(sale.total_fils)}</span></div>
+                  <div className="flex justify-between text-xs text-slate-600"><span>{tr('paid', lang)}</span><span>{formatKwd(sale.paid_fils)}</span></div>
                   {sale.change_fils > 0 && (
-                    <div className="flex justify-between text-xs text-slate-600"><span>Change</span><span>{formatKwd(sale.change_fils)}</span></div>
+                    <div className="flex justify-between text-xs text-slate-600"><span>{tr('change', lang)}</span><span>{formatKwd(sale.change_fils)}</span></div>
                   )}
                 </div>
               </div>

@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Car, Plus, Wallet, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trLedgerType } from '../lib/i18n';
 import { Customer, Lang } from '../types';
 
 interface Props {
@@ -90,9 +90,9 @@ export function CustomersPage({ lang, branchId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-slate-900">{tr('customers', lang)}</h1>
         <div className="flex gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, plate..." className="px-3 py-2 rounded-lg border bg-white text-xs w-64" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(lang, 'Search name, phone, plate...', 'ابحث بالاسم أو الهاتف أو اللوحة...')} className="px-3 py-2 rounded-lg border bg-white text-xs w-64" />
           <button onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">
-            <Plus className="w-4 h-4" /> Add Customer
+            <Plus className="w-4 h-4" /> {t(lang, 'Add Customer', 'إضافة عميل')}
           </button>
         </div>
       </div>
@@ -107,13 +107,13 @@ export function CustomersPage({ lang, branchId }: Props) {
             >
               <div>
                 <div className="font-semibold text-sm text-slate-900">{c.name}</div>
-                <div className="text-xs text-slate-500">{c.phone} · {c.vehicles.length} vehicles · {c.loyalty_points} pts</div>
+                <div className="text-xs text-slate-500">{c.phone} · {c.vehicles.length} {t(lang, 'vehicles', 'مركبات')} · {c.loyalty_points} {t(lang, 'pts', 'نقطة')}</div>
               </div>
               <div className="text-end text-xs">
                 <div className={`font-bold ${c.credit_balance_fils > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
                   {formatKwd(c.credit_balance_fils)}
                 </div>
-                <div className="text-[10px] text-slate-400">Balance</div>
+                <div className="text-[10px] text-slate-400">{t(lang, 'Balance', 'الرصيد')}</div>
               </div>
             </button>
           ))}
@@ -121,41 +121,41 @@ export function CustomersPage({ lang, branchId }: Props) {
 
         <div className="lg:col-span-7 bg-white rounded-xl border p-5">
           {!selected ? (
-            <div className="py-16 text-center text-xs text-slate-400">Select a customer to view vehicles, service history, and credit ledger.</div>
+            <div className="py-16 text-center text-xs text-slate-400">{t(lang, 'Select a customer to view vehicles, service history, and credit ledger.', 'اختر عميلاً لعرض مركباته وسجل الصيانة وكشف الحساب الآجل.')}</div>
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
                 <div>
                   <h2 className="font-bold text-base text-slate-900">{selected.name}</h2>
-                  <div className="text-xs text-slate-500">{selected.phone} · Loyalty: {selected.loyalty_points} pts</div>
+                  <div className="text-xs text-slate-500">{selected.phone} · {t(lang, 'Loyalty:', 'الولاء:')} {selected.loyalty_points} {t(lang, 'pts', 'نقطة')}</div>
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => setShowVeh(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold hover:bg-slate-50">
-                    <Car className="w-3.5 h-3.5" /> + Vehicle
+                    <Car className="w-3.5 h-3.5" /> {t(lang, '+ Vehicle', '+ مركبة')}
                   </button>
                   <button onClick={() => setShowPay(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
-                    <Wallet className="w-3.5 h-3.5" /> Record Payment
+                    <Wallet className="w-3.5 h-3.5" /> {t(lang, 'Record Payment', 'تسجيل دفعة')}
                   </button>
                 </div>
               </div>
 
               <div>
-                <div className="text-xs font-bold text-slate-700 mb-2">Vehicles</div>
+                <div className="text-xs font-bold text-slate-700 mb-2">{t(lang, 'Vehicles', 'المركبات')}</div>
                 <div className="flex flex-wrap gap-2">
                   {selected.vehicles.map((v) => (
                     <div key={v.id} className="px-3 py-2 rounded-lg bg-slate-50 border text-xs">
                       <div className="font-bold font-mono">{v.plate_number}</div>
-                      <div className="text-slate-500">{v.make} {v.model} {v.year ?? ''} {v.last_odometer ? `· ${v.last_odometer.toLocaleString()} km` : ''}</div>
+                      <div className="text-slate-500">{v.make} {v.model} {v.year ?? ''} {v.last_odometer ? `· ${v.last_odometer.toLocaleString()} ${t(lang, 'km', 'كم')}` : ''}</div>
                     </div>
                   ))}
-                  {selected.vehicles.length === 0 && <div className="text-xs text-slate-400">No vehicles linked yet.</div>}
+                  {selected.vehicles.length === 0 && <div className="text-xs text-slate-400">{t(lang, 'No vehicles linked yet.', 'لا توجد مركبات مرتبطة بعد.')}</div>}
                 </div>
               </div>
 
               {history && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t text-xs">
                   <div>
-                    <div className="font-bold text-slate-700 mb-2">Service & Purchase History</div>
+                    <div className="font-bold text-slate-700 mb-2">{t(lang, 'Service & Purchase History', 'سجل الصيانة والمشتريات')}</div>
                     <div className="divide-y max-h-56 overflow-y-auto">
                       {history.sales.map((s) => (
                         <div key={s.id} className="py-2 flex justify-between">
@@ -166,16 +166,16 @@ export function CustomersPage({ lang, branchId }: Props) {
                           <div className="font-bold">{formatKwd(s.total_fils)}</div>
                         </div>
                       ))}
-                      {history.sales.length === 0 && <div className="text-slate-400 py-4">No invoices yet.</div>}
+                      {history.sales.length === 0 && <div className="text-slate-400 py-4">{t(lang, 'No invoices yet.', 'لا توجد فواتير بعد.')}</div>}
                     </div>
                   </div>
                   <div>
-                    <div className="font-bold text-slate-700 mb-2">Credit Ledger (Balance: {formatKwd(selected.credit_balance_fils)})</div>
+                    <div className="font-bold text-slate-700 mb-2">{t(lang, 'Credit Ledger', 'كشف الحساب الآجل')} ({t(lang, 'Balance:', 'الرصيد:')} {formatKwd(selected.credit_balance_fils)})</div>
                     <div className="divide-y max-h-56 overflow-y-auto">
                       {history.ledger.map((e) => (
                         <div key={e.id} className="py-2 flex justify-between">
                           <div>
-                            <div className="font-semibold uppercase">{e.entry_type}</div>
+                            <div className="font-semibold uppercase">{trLedgerType(e.entry_type, lang)}</div>
                             <div className="text-slate-400">{e.notes || e.reference}</div>
                           </div>
                           <div className={`font-bold ${e.amount_fils > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
@@ -183,7 +183,7 @@ export function CustomersPage({ lang, branchId }: Props) {
                           </div>
                         </div>
                       ))}
-                      {history.ledger.length === 0 && <div className="text-slate-400 py-4">No credit entries.</div>}
+                      {history.ledger.length === 0 && <div className="text-slate-400 py-4">{t(lang, 'No credit entries.', 'لا توجد قيود آجلة.')}</div>}
                     </div>
                   </div>
                 </div>
@@ -196,13 +196,13 @@ export function CustomersPage({ lang, branchId }: Props) {
       {showAdd && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={addCustomer} className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
-            <div className="flex justify-between"><h3 className="font-bold text-sm">Add Customer</h3><button type="button" onClick={() => setShowAdd(false)}><X className="w-5 h-5" /></button></div>
-            <input required placeholder="Full Name" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-            <input required placeholder="Phone (+965 ...)" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-            <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+            <div className="flex justify-between"><h3 className="font-bold text-sm">{t(lang, 'Add Customer', 'إضافة عميل')}</h3><button type="button" onClick={() => setShowAdd(false)}><X className="w-5 h-5" /></button></div>
+            <input required placeholder={t(lang, 'Full Name', 'الاسم الكامل')} value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+            <input required placeholder={t(lang, 'Phone (+965 ...)', 'الهاتف (+965 ...)')} value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+            <input placeholder={t(lang, 'Email', 'البريد الإلكتروني')} value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Save</button>
+              <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg border">{tr('cancel', lang)}</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">{tr('save', lang)}</button>
             </div>
           </form>
         </div>
@@ -211,16 +211,16 @@ export function CustomersPage({ lang, branchId }: Props) {
       {showVeh && selected && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={addVehicle} className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
-            <div className="flex justify-between"><h3 className="font-bold text-sm">Add Vehicle for {selected.name}</h3><button type="button" onClick={() => setShowVeh(false)}><X className="w-5 h-5" /></button></div>
-            <input required placeholder="Plate Number (KW-14-88291)" value={plate} onChange={(e) => setPlate(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+            <div className="flex justify-between"><h3 className="font-bold text-sm">{t(lang, `Add Vehicle for ${selected.name}`, `إضافة مركبة للعميل ${selected.name}`)}</h3><button type="button" onClick={() => setShowVeh(false)}><X className="w-5 h-5" /></button></div>
+            <input required placeholder={t(lang, 'Plate Number (KW-14-88291)', 'رقم اللوحة (KW-14-88291)')} value={plate} onChange={(e) => setPlate(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
             <div className="grid grid-cols-2 gap-2">
-              <input placeholder="Make (Toyota)" value={make} onChange={(e) => setMake(e.target.value)} className="px-3 py-2 rounded-lg border" />
-              <input placeholder="Model (Land Cruiser)" value={model} onChange={(e) => setModel(e.target.value)} className="px-3 py-2 rounded-lg border" />
+              <input placeholder={t(lang, 'Make (Toyota)', 'الشركة (تويوتا)')} value={make} onChange={(e) => setMake(e.target.value)} className="px-3 py-2 rounded-lg border" />
+              <input placeholder={t(lang, 'Model (Land Cruiser)', 'الموديل (لاندكروزر)')} value={model} onChange={(e) => setModel(e.target.value)} className="px-3 py-2 rounded-lg border" />
             </div>
-            <input type="number" placeholder="Year" value={year} onChange={(e) => setYear(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+            <input type="number" placeholder={t(lang, 'Year', 'سنة الصنع')} value={year} onChange={(e) => setYear(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowVeh(false)} className="px-4 py-2 rounded-lg border">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Save</button>
+              <button type="button" onClick={() => setShowVeh(false)} className="px-4 py-2 rounded-lg border">{tr('cancel', lang)}</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">{tr('save', lang)}</button>
             </div>
           </form>
         </div>
@@ -229,18 +229,18 @@ export function CustomersPage({ lang, branchId }: Props) {
       {showPay && selected && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={recordPayment} className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
-            <div className="flex justify-between"><h3 className="font-bold text-sm">Record Account Payment</h3><button type="button" onClick={() => setShowPay(false)}><X className="w-5 h-5" /></button></div>
-            <div className="text-slate-500">Current Balance: <span className="font-bold text-slate-900">{formatKwd(selected.credit_balance_fils)}</span></div>
-            <input required type="number" step="0.001" placeholder="Amount (KWD)" value={payKwd} onChange={(e) => setPayKwd(e.target.value)} className="w-full px-3 py-2 rounded-lg border font-mono" />
+            <div className="flex justify-between"><h3 className="font-bold text-sm">{t(lang, 'Record Account Payment', 'تسجيل دفعة حساب')}</h3><button type="button" onClick={() => setShowPay(false)}><X className="w-5 h-5" /></button></div>
+            <div className="text-slate-500">{t(lang, 'Current Balance:', 'الرصيد الحالي:')} <span className="font-bold text-slate-900">{formatKwd(selected.credit_balance_fils)}</span></div>
+            <input required type="number" step="0.001" placeholder={t(lang, 'Amount (KWD)', 'المبلغ (د.ك)')} value={payKwd} onChange={(e) => setPayKwd(e.target.value)} className="w-full px-3 py-2 rounded-lg border font-mono" />
             <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className="w-full px-3 py-2 rounded-lg border">
-              <option value="cash">Cash</option>
-              <option value="knet">KNET</option>
-              <option value="link">Payment Link</option>
-              <option value="card">Card</option>
+              <option value="cash">{tr('cash', lang)}</option>
+              <option value="knet">{tr('knet', lang)}</option>
+              <option value="link">{tr('link', lang)}</option>
+              <option value="card">{tr('card', lang)}</option>
             </select>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowPay(false)} className="px-4 py-2 rounded-lg border">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold">Record Payment</button>
+              <button type="button" onClick={() => setShowPay(false)} className="px-4 py-2 rounded-lg border">{tr('cancel', lang)}</button>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold">{t(lang, 'Record Payment', 'تسجيل الدفعة')}</button>
             </div>
           </form>
         </div>

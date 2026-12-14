@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trUnit } from '../lib/i18n';
 import { CatalogItem, Category, Customer, Lang, Sale, Shift } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
 
@@ -343,7 +343,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
           {shift ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              {tr('shiftOpen', lang)} · {shift.sales_count} sales ({formatKwd(shift.total_sales_fils)})
+              {tr('shiftOpen', lang)} · {shift.sales_count} {t(lang, 'sales', 'مبيعات')} ({formatKwd(shift.total_sales_fils)})
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
@@ -443,9 +443,9 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                       }`}
                     >
                       {it.item_type === 'service' ? (
-                        <span className="inline-flex items-center gap-0.5"><Wrench className="w-2.5 h-2.5" />SRV</span>
+                        <span className="inline-flex items-center gap-0.5"><Wrench className="w-2.5 h-2.5" />{t(lang, 'SRV', 'خدمة')}</span>
                       ) : (
-                        'PART'
+                        t(lang, 'PART', 'قطعة')
                       )}
                     </span>
                     {it.item_type === 'part' ? (
@@ -454,7 +454,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                           it.is_low_stock ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {it.stock_qty ?? 0} {it.unit}
+                        {it.stock_qty ?? 0} {trUnit(it.unit, lang)}
                       </span>
                     ) : it.bundle_parts.length > 0 ? (
                       <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">
@@ -517,7 +517,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               <button
                 type="button"
                 onClick={() => setShowQuickCust(true)}
-                title="Add Customer & Vehicle"
+                title={t(lang, 'Add Customer & Vehicle', 'إضافة عميل ومركبة')}
                 className="p-1.5 rounded-lg border bg-white hover:bg-slate-100 text-slate-700"
               >
                 <UserPlus className="w-4 h-4" />
@@ -616,7 +616,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               <span>{formatKwd(subtotalFils)}</span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-600">
-              <span>{tr('discount', lang)} (KWD)</span>
+              <span>{tr('discount', lang)} ({t(lang, 'KWD', 'د.ك')})</span>
               <input
                 type="number"
                 step="0.250"
@@ -663,7 +663,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               <button onClick={() => setShowHeld(false)}><X className="w-5 h-5 text-slate-500" /></button>
             </div>
             {heldJobs.length === 0 ? (
-              <div className="py-8 text-center text-sm text-slate-400">No parked / held jobs.</div>
+              <div className="py-8 text-center text-sm text-slate-400">{t(lang, 'No parked / held jobs.', 'لا توجد أوامر عمل معلقة.')}</div>
             ) : (
               <div className="space-y-2 max-h-[60vh] overflow-y-auto">
                 {heldJobs.map((j) => (
@@ -679,7 +679,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                         )}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {j.customer_name ?? tr('walkIn', lang)} · {j.lines.length} items · {formatKwd(j.total_fils)}
+                        {j.customer_name ?? tr('walkIn', lang)} · {j.lines.length} {t(lang, 'items', 'أصناف')} · {formatKwd(j.total_fils)}
                       </div>
                       {j.ticket_notes && <div className="text-xs text-slate-400">{j.ticket_notes}</div>}
                     </div>
@@ -688,13 +688,13 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                         onClick={() => resumeHeld(j)}
                         className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
                       >
-                        Resume
+                        {t(lang, 'Resume', 'استئناف')}
                       </button>
                       <button
                         onClick={() => handleVoidHeld(j.id)}
                         className="px-2.5 py-1.5 rounded-lg border text-red-600 text-xs hover:bg-red-50"
                       >
-                        Void
+                        {t(lang, 'Void', 'إلغاء')}
                       </button>
                     </div>
                   </div>
@@ -734,7 +734,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                     <option value="link">{tr('link', lang)}</option>
                     <option value="card">{tr('card', lang)}</option>
                     <option value="credit" disabled={!customerId}>
-                      {tr('credit', lang)} {!customerId ? '(Select customer)' : ''}
+                      {tr('credit', lang)} {!customerId ? t(lang, '(Select customer)', '(اختر عميلاً)') : ''}
                     </option>
                   </select>
                   <input
@@ -753,7 +753,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                     onChange={(e) =>
                       setPayRows((prev) => prev.map((r, i) => (i === idx ? { ...r, reference: e.target.value } : r)))
                     }
-                    placeholder="Ref #"
+                    placeholder={t(lang, 'Ref #', 'المرجع')}
                     className="col-span-3 px-2 py-2 rounded-lg border text-xs"
                   />
                   {payRows.length > 1 && (
@@ -776,7 +776,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                 }
                 className="text-xs font-semibold text-blue-600 hover:underline"
               >
-                + Add Split Payment
+                {t(lang, '+ Add Split Payment', '+ إضافة دفعة مجزأة')}
               </button>
             </div>
 
@@ -818,16 +818,16 @@ export function PosTerminalPage({ lang, branchId }: Props) {
             </div>
             {showShiftModal === 'close' && shift && (
               <div className="bg-slate-50 rounded-lg p-3 text-xs space-y-1">
-                <div className="flex justify-between"><span>Opening Cash</span><span>{formatKwd(shift.opening_cash_fils)}</span></div>
-                <div className="flex justify-between"><span>Total Sales ({shift.sales_count})</span><span>{formatKwd(shift.total_sales_fils)}</span></div>
-                <div className="flex justify-between"><span>Cash Sales</span><span>{formatKwd(shift.payments_by_method.cash ?? 0)}</span></div>
-                <div className="flex justify-between"><span>KNET / Card / Link</span><span>{formatKwd((shift.payments_by_method.knet ?? 0) + (shift.payments_by_method.card ?? 0) + (shift.payments_by_method.link ?? 0))}</span></div>
-                <div className="flex justify-between font-bold border-t pt-1"><span>Expected Drawer Cash</span><span>{formatKwd(shift.expected_cash_fils)}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'Opening Cash', 'النقد الافتتاحي')}</span><span>{formatKwd(shift.opening_cash_fils)}</span></div>
+                <div className="flex justify-between"><span>{t(lang, `Total Sales (${shift.sales_count})`, `إجمالي المبيعات (${shift.sales_count})`)}</span><span>{formatKwd(shift.total_sales_fils)}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'Cash Sales', 'المبيعات النقدية')}</span><span>{formatKwd(shift.payments_by_method.cash ?? 0)}</span></div>
+                <div className="flex justify-between"><span>{t(lang, 'KNET / Card / Link', 'كي نت / بطاقة / رابط')}</span><span>{formatKwd((shift.payments_by_method.knet ?? 0) + (shift.payments_by_method.card ?? 0) + (shift.payments_by_method.link ?? 0))}</span></div>
+                <div className="flex justify-between font-bold border-t pt-1"><span>{t(lang, 'Expected Drawer Cash', 'النقد المتوقع بالدرج')}</span><span>{formatKwd(shift.expected_cash_fils)}</span></div>
               </div>
             )}
             <div>
               <label className="block text-xs font-semibold mb-1">
-                {showShiftModal === 'open' ? 'Opening Cash (KWD)' : 'Counted Closing Cash (KWD)'}
+                {showShiftModal === 'open' ? t(lang, 'Opening Cash (KWD)', 'النقد الافتتاحي (د.ك)') : t(lang, 'Counted Closing Cash (KWD)', 'النقد المعدود عند الإغلاق (د.ك)')}
               </label>
               <input
                 type="number"
@@ -839,7 +839,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Notes</label>
+              <label className="block text-xs font-semibold mb-1">{t(lang, 'Notes', 'ملاحظات')}</label>
               <input
                 type="text"
                 value={shiftNotes}
@@ -864,16 +864,16 @@ export function PosTerminalPage({ lang, branchId }: Props) {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={handleQuickCustomer} className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900">Quick Add Customer & Vehicle</h3>
+              <h3 className="font-bold text-slate-900">{t(lang, 'Quick Add Customer & Vehicle', 'إضافة سريعة لعميل ومركبة')}</h3>
               <button type="button" onClick={() => setShowQuickCust(false)}><X className="w-5 h-5" /></button>
             </div>
-            <input required placeholder="Customer Name" value={qcName} onChange={(e) => setQcName(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <input required placeholder="Phone (+965 ...)" value={qcPhone} onChange={(e) => setQcPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
-            <div className="pt-2 border-t text-xs font-semibold text-slate-500">Optional Vehicle</div>
-            <input placeholder="Plate Number (e.g. KW-12-45678)" value={qcPlate} onChange={(e) => setQcPlate(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
+            <input required placeholder={t(lang, 'Customer Name', 'اسم العميل')} value={qcName} onChange={(e) => setQcName(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
+            <input required placeholder={t(lang, 'Phone (+965 ...)', 'الهاتف (+965 ...)')} value={qcPhone} onChange={(e) => setQcPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
+            <div className="pt-2 border-t text-xs font-semibold text-slate-500">{t(lang, 'Optional Vehicle', 'بيانات المركبة (اختياري)')}</div>
+            <input placeholder={t(lang, 'Plate Number (e.g. KW-12-45678)', 'رقم اللوحة (مثال KW-12-45678)')} value={qcPlate} onChange={(e) => setQcPlate(e.target.value)} className="w-full px-3 py-2 rounded-lg border text-sm" />
             <div className="grid grid-cols-2 gap-2">
-              <input placeholder="Make (Toyota)" value={qcMake} onChange={(e) => setQcMake(e.target.value)} className="px-3 py-2 rounded-lg border text-sm" />
-              <input placeholder="Model (Camry)" value={qcModel} onChange={(e) => setQcModel(e.target.value)} className="px-3 py-2 rounded-lg border text-sm" />
+              <input placeholder={t(lang, 'Make (Toyota)', 'الشركة (تويوتا)')} value={qcMake} onChange={(e) => setQcMake(e.target.value)} className="px-3 py-2 rounded-lg border text-sm" />
+              <input placeholder={t(lang, 'Model (Camry)', 'الموديل (كامري)')} value={qcModel} onChange={(e) => setQcModel(e.target.value)} className="px-3 py-2 rounded-lg border text-sm" />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowQuickCust(false)} className="px-4 py-2 rounded-lg border text-xs font-semibold">{tr('cancel', lang)}</button>

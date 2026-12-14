@@ -13,7 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { api, getToken, setToken } from './lib/api';
-import { tr } from './lib/i18n';
+import { t, tr, trRole } from './lib/i18n';
 import { Branch, Lang, User } from './types';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -60,7 +60,7 @@ export function App() {
   }, []);
 
   if (checking) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>;
+    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">{t(lang, 'Loading...', 'جارٍ التحميل...')}</div>;
   }
 
   if (!user) {
@@ -125,7 +125,7 @@ export function App() {
           </button>
 
           <span className="hidden sm:inline text-slate-300 px-1">
-            {user.full_name} <span className="text-slate-500">({user.role})</span>
+            {user.full_name} <span className="text-slate-500">({trRole(user.role, lang)})</span>
           </span>
 
           <button

@@ -74,3 +74,89 @@ const dict: Record<string, { en: string; ar: string }> = {
 export function tr(key: string, lang: Lang): string {
   return dict[key]?.[lang] ?? key;
 }
+
+export function t(lang: Lang, en: string, ar: string): string {
+  return lang === 'ar' ? ar : en;
+}
+
+const roleMap: Record<string, string> = {
+  admin: 'مدير النظام',
+  manager: 'مدير فرع',
+  cashier: 'كاشير',
+  storekeeper: 'أمين مخزن',
+};
+
+const statusMap: Record<string, string> = {
+  completed: 'مكتمل',
+  held: 'معلق',
+  partial_refund: 'استرداد جزئي',
+  refunded: 'مسترد',
+  voided: 'ملغي',
+  open: 'مفتوحة',
+  closed: 'مغلقة',
+  ordered: 'تم الطلب',
+  received: 'تم الاستلام',
+  active: 'نشط',
+};
+
+const methodMap: Record<string, string> = {
+  cash: 'نقدي',
+  knet: 'كي نت',
+  link: 'رابط دفع',
+  card: 'بطاقة',
+  credit: 'آجل',
+};
+
+const movementMap: Record<string, string> = {
+  sale_out: 'صرف بيع',
+  purchase_in: 'استلام شراء',
+  return_in: 'مرتجع بيع',
+  adjustment: 'تعديل مخزون',
+  count_adjust: 'جرد مخزون',
+  transfer_out: 'تحويل صادر',
+  transfer_in: 'تحويل وارد',
+  seed_in: 'رصيد افتتاحي',
+};
+
+const ledgerMap: Record<string, string> = {
+  charge: 'قيد آجل',
+  payment: 'دفعة سداد',
+  refund: 'استرداد رصيد',
+};
+
+const unitMap: Record<string, string> = {
+  pcs: 'قطعة',
+  set: 'طقم',
+  ltr: 'لتر',
+  job: 'خدمة',
+  hr: 'ساعة',
+};
+
+export function trRole(role: string, lang: Lang): string {
+  return lang === 'ar' ? roleMap[role] ?? role : role;
+}
+
+export function trStatus(status: string, lang: Lang): string {
+  return lang === 'ar' ? statusMap[status] ?? status : status.replace('_', ' ');
+}
+
+export function trMethod(method: string, lang: Lang): string {
+  return lang === 'ar' ? methodMap[method] ?? method : method;
+}
+
+export function trMovement(mv: string, lang: Lang): string {
+  return lang === 'ar' ? movementMap[mv] ?? mv : mv.replace('_', ' ');
+}
+
+export function trLedgerType(et: string, lang: Lang): string {
+  return lang === 'ar' ? ledgerMap[et] ?? et : et;
+}
+
+export function trUnit(unit: string, lang: Lang): string {
+  return lang === 'ar' ? unitMap[unit] ?? unit : unit;
+}
+
+export function trItemType(itemType: string, lang: Lang): string {
+  if (lang === 'ar') return itemType === 'service' ? 'خدمة' : 'قطعة غيار';
+  return itemType === 'service' ? 'service' : 'part';
+}

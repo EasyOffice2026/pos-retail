@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Car, DollarSign, Package, TrendingUp, Wrench } from 'lucide-react';
 import { api, formatKwd } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trItemType } from '../lib/i18n';
 import { Lang } from '../types';
 
 interface Summary {
@@ -42,16 +42,16 @@ export function DashboardPage({ lang, branchId, onNavigate }: Props) {
   }, [branchId, days]);
 
   if (!data) {
-    return <div className="p-6 text-slate-500 text-sm">Loading dashboard...</div>;
+    return <div className="p-6 text-slate-500 text-sm">{t(lang, 'Loading dashboard...', 'جارٍ تحميل لوحة التحكم...')}</div>;
   }
 
   const kpis = [
-    { label: tr('netSales', lang), value: formatKwd(data.net_sales_fils), sub: `${data.sales_count} invoices`, icon: DollarSign, color: 'bg-blue-50 text-blue-600' },
-    { label: tr('partsSales', lang), value: formatKwd(data.parts_sales_fils), sub: 'Spare parts & retail', icon: Package, color: 'bg-indigo-50 text-indigo-600' },
-    { label: tr('servicesSales', lang), value: formatKwd(data.services_sales_fils), sub: 'Workshop labor & packages', icon: Wrench, color: 'bg-emerald-50 text-emerald-600' },
-    { label: tr('grossProfit', lang), value: formatKwd(data.gross_profit_fils), sub: `COGS: ${formatKwd(data.cogs_fils)}`, icon: TrendingUp, color: 'bg-teal-50 text-teal-600' },
-    { label: tr('stockValuation', lang), value: formatKwd(data.stock_valuation_fils), sub: `${data.low_stock_count} low stock`, icon: AlertTriangle, color: 'bg-amber-50 text-amber-600' },
-    { label: tr('heldJobs', lang), value: String(data.held_jobs_count), sub: `Receivables: ${formatKwd(data.receivables_fils)}`, icon: Car, color: 'bg-purple-50 text-purple-600' },
+    { label: tr('netSales', lang), value: formatKwd(data.net_sales_fils), sub: t(lang, `${data.sales_count} invoices`, `${data.sales_count} فاتورة`), icon: DollarSign, color: 'bg-blue-50 text-blue-600' },
+    { label: tr('partsSales', lang), value: formatKwd(data.parts_sales_fils), sub: t(lang, 'Spare parts & retail', 'قطع الغيار والمبيعات'), icon: Package, color: 'bg-indigo-50 text-indigo-600' },
+    { label: tr('servicesSales', lang), value: formatKwd(data.services_sales_fils), sub: t(lang, 'Workshop labor & packages', 'أجور الورشة والباقات'), icon: Wrench, color: 'bg-emerald-50 text-emerald-600' },
+    { label: tr('grossProfit', lang), value: formatKwd(data.gross_profit_fils), sub: `${t(lang, 'COGS', 'التكلفة')}: ${formatKwd(data.cogs_fils)}`, icon: TrendingUp, color: 'bg-teal-50 text-teal-600' },
+    { label: tr('stockValuation', lang), value: formatKwd(data.stock_valuation_fils), sub: t(lang, `${data.low_stock_count} low stock`, `${data.low_stock_count} صنف منخفض`), icon: AlertTriangle, color: 'bg-amber-50 text-amber-600' },
+    { label: tr('heldJobs', lang), value: String(data.held_jobs_count), sub: `${t(lang, 'Receivables', 'الذمم')}: ${formatKwd(data.receivables_fils)}`, icon: Car, color: 'bg-purple-50 text-purple-600' },
   ];
 
   return (
@@ -72,7 +72,7 @@ export function DashboardPage({ lang, branchId, onNavigate }: Props) {
                 days === d ? 'bg-slate-900 text-white' : 'bg-white border text-slate-700 hover:bg-slate-50'
               }`}
             >
-              {d}d
+              {lang === 'ar' ? `${d} يوم` : `${d}d`}
             </button>
           ))}
           <button
@@ -113,7 +113,7 @@ export function DashboardPage({ lang, branchId, onNavigate }: Props) {
             </button>
           </div>
           {data.low_stock_items.length === 0 ? (
-            <div className="text-xs text-slate-500 py-6 text-center">All parts are above threshold.</div>
+            <div className="text-xs text-slate-500 py-6 text-center">{t(lang, 'All parts are above threshold.', 'جميع القطع أعلى من حد التنبيه.')}</div>
           ) : (
             <div className="divide-y">
               {data.low_stock_items.map((it) => (
@@ -138,7 +138,7 @@ export function DashboardPage({ lang, branchId, onNavigate }: Props) {
             {lang === 'ar' ? 'الأصناف والخدمات الأكثر مبيعاً' : 'Top Parts & Services'}
           </h2>
           {data.top_items.length === 0 ? (
-            <div className="text-xs text-slate-500 py-6 text-center">No sales recorded in this period yet.</div>
+            <div className="text-xs text-slate-500 py-6 text-center">{t(lang, 'No sales recorded in this period yet.', 'لا توجد مبيعات مسجلة في هذه الفترة.')}</div>
           ) : (
             <div className="divide-y">
               {data.top_items.map((it) => (
@@ -146,7 +146,7 @@ export function DashboardPage({ lang, branchId, onNavigate }: Props) {
                   <div>
                     <div className="font-medium text-slate-900">{lang === 'ar' ? it.name_ar : it.name_en}</div>
                     <div className="text-slate-400">
-                      <span className="uppercase">{it.item_type}</span> · Qty {it.qty_sold}
+                      <span className="uppercase">{trItemType(it.item_type, lang)}</span> · {t(lang, 'Qty', 'الكمية')} {it.qty_sold}
                     </div>
                   </div>
                   <div className="font-semibold text-slate-900">{formatKwd(it.revenue_fils)}</div>

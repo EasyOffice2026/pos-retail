@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, formatKwd } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trMethod, trStatus } from '../lib/i18n';
 import { Lang, Shift } from '../types';
 
 interface ReportSummary {
@@ -45,7 +45,7 @@ export function ReportsPage({ lang, branchId }: Props) {
       .catch(() => {});
   }, [branchId, days]);
 
-  if (!summary) return <div className="p-6 text-xs text-slate-500">Loading reports...</div>;
+  if (!summary) return <div className="p-6 text-xs text-slate-500">{t(lang, 'Loading reports...', 'جارٍ تحميل التقارير...')}</div>;
 
   return (
     <div className="space-y-6">
@@ -58,7 +58,7 @@ export function ReportsPage({ lang, branchId }: Props) {
               onClick={() => setDays(d)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${days === d ? 'bg-slate-900 text-white' : 'bg-white border text-slate-700'}`}
             >
-              Last {d}d
+              {lang === 'ar' ? `آخر ${d} يوم` : `Last ${d}d`}
             </button>
           ))}
         </div>
@@ -66,34 +66,34 @@ export function ReportsPage({ lang, branchId }: Props) {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
         <div className="bg-white rounded-xl border p-4">
-          <div className="text-slate-500">Net Sales ({summary.sales_count} inv)</div>
+          <div className="text-slate-500">{tr('netSales', lang)} ({summary.sales_count} {t(lang, 'inv', 'فاتورة')})</div>
           <div className="text-lg font-bold mt-1">{formatKwd(summary.net_sales_fils)}</div>
-          <div className="text-slate-400">Refunds: {formatKwd(summary.total_refunds_fils)}</div>
+          <div className="text-slate-400">{t(lang, 'Refunds:', 'المرتجعات:')} {formatKwd(summary.total_refunds_fils)}</div>
         </div>
         <div className="bg-white rounded-xl border p-4">
-          <div className="text-slate-500">Parts vs Services</div>
-          <div className="text-sm font-bold mt-1 text-blue-700">Parts: {formatKwd(summary.parts_sales_fils)}</div>
-          <div className="text-sm font-bold text-emerald-700">Services: {formatKwd(summary.services_sales_fils)}</div>
+          <div className="text-slate-500">{t(lang, 'Parts vs Services', 'القطع مقابل الخدمات')}</div>
+          <div className="text-sm font-bold mt-1 text-blue-700">{tr('parts', lang)}: {formatKwd(summary.parts_sales_fils)}</div>
+          <div className="text-sm font-bold text-emerald-700">{tr('services', lang)}: {formatKwd(summary.services_sales_fils)}</div>
         </div>
         <div className="bg-white rounded-xl border p-4">
-          <div className="text-slate-500">Gross Profit</div>
+          <div className="text-slate-500">{tr('grossProfit', lang)}</div>
           <div className="text-lg font-bold mt-1 text-teal-700">{formatKwd(summary.gross_profit_fils)}</div>
-          <div className="text-slate-400">COGS: {formatKwd(summary.cogs_fils)}</div>
+          <div className="text-slate-400">{t(lang, 'COGS:', 'التكلفة:')} {formatKwd(summary.cogs_fils)}</div>
         </div>
         <div className="bg-white rounded-xl border p-4">
-          <div className="text-slate-500">Purchases Received ({summary.purchase_orders_received})</div>
+          <div className="text-slate-500">{tr('purchases', lang)} ({summary.purchase_orders_received})</div>
           <div className="text-lg font-bold mt-1">{formatKwd(summary.total_purchases_fils)}</div>
-          <div className="text-slate-400">Stock Value: {formatKwd(summary.stock_valuation_fils)}</div>
+          <div className="text-slate-400">{tr('stockValuation', lang)}: {formatKwd(summary.stock_valuation_fils)}</div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl border p-5 text-xs">
-          <h2 className="font-bold text-sm mb-3">Sales by Payment Method</h2>
+          <h2 className="font-bold text-sm mb-3">{t(lang, 'Sales by Payment Method', 'المبيعات حسب طريقة الدفع')}</h2>
           <div className="divide-y">
             {Object.entries(summary.payments_by_method).map(([m, amt]) => (
               <div key={m} className="py-2 flex justify-between uppercase">
-                <span className="font-semibold text-slate-700">{m}</span>
+                <span className="font-semibold text-slate-700">{trMethod(m, lang)}</span>
                 <span className="font-mono font-bold">{formatKwd(amt)}</span>
               </div>
             ))}
@@ -101,46 +101,46 @@ export function ReportsPage({ lang, branchId }: Props) {
         </div>
 
         <div className="bg-white rounded-xl border p-5 text-xs">
-          <h2 className="font-bold text-sm mb-3">Top Parts & Services Margin</h2>
+          <h2 className="font-bold text-sm mb-3">{t(lang, 'Top Parts & Services Margin', 'هامش ربح الأصناف والخدمات')}</h2>
           <div className="divide-y">
             {summary.top_items.map((it) => (
               <div key={it.item_id} className="py-2 flex justify-between">
                 <div>
                   <div className="font-semibold">{lang === 'ar' ? it.name_ar : it.name_en}</div>
-                  <div className="text-slate-400">{it.sku} · Qty {it.qty_sold}</div>
+                  <div className="text-slate-400">{it.sku} · {t(lang, 'Qty', 'الكمية')} {it.qty_sold}</div>
                 </div>
                 <div className="text-end font-mono">
                   <div className="font-bold">{formatKwd(it.revenue_fils)}</div>
-                  <div className="text-emerald-700 text-[11px]">Margin: {formatKwd(it.revenue_fils - it.cost_fils)}</div>
+                  <div className="text-emerald-700 text-[11px]">{t(lang, 'Margin:', 'الربح:')} {formatKwd(it.revenue_fils - it.cost_fils)}</div>
                 </div>
               </div>
             ))}
-            {summary.top_items.length === 0 && <div className="py-6 text-center text-slate-400">No sales yet.</div>}
+            {summary.top_items.length === 0 && <div className="py-6 text-center text-slate-400">{t(lang, 'No sales yet.', 'لا توجد مبيعات بعد.')}</div>}
           </div>
         </div>
       </div>
 
       <div className="bg-white rounded-xl border p-5 text-xs">
-        <h2 className="font-bold text-sm mb-3">Shift Z-Reports</h2>
+        <h2 className="font-bold text-sm mb-3">{t(lang, 'Shift Z-Reports', 'تقارير الورديات (Z-Reports)')}</h2>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="border-b bg-slate-50 text-slate-600">
-                <th className="py-2 px-3 text-start">Opened</th>
-                <th className="py-2 px-3 text-start">Branch / Cashier</th>
-                <th className="py-2 px-3 text-start">Status</th>
-                <th className="py-2 px-3 text-end">Sales</th>
-                <th className="py-2 px-3 text-end">Expected Cash</th>
-                <th className="py-2 px-3 text-end">Counted</th>
-                <th className="py-2 px-3 text-end">Variance</th>
+                <th className="py-2 px-3 text-start">{t(lang, 'Opened', 'وقت الفتح')}</th>
+                <th className="py-2 px-3 text-start">{t(lang, 'Branch / Cashier', 'الفرع / الكاشير')}</th>
+                <th className="py-2 px-3 text-start">{t(lang, 'Status', 'الحالة')}</th>
+                <th className="py-2 px-3 text-end">{t(lang, 'Sales', 'المبيعات')}</th>
+                <th className="py-2 px-3 text-end">{t(lang, 'Expected Cash', 'النقد المتوقع')}</th>
+                <th className="py-2 px-3 text-end">{t(lang, 'Counted', 'النقد المعدود')}</th>
+                <th className="py-2 px-3 text-end">{t(lang, 'Variance', 'الفرق')}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {shifts.map((s) => (
                 <tr key={s.id}>
                   <td className="py-2 px-3 text-slate-500">{new Date(s.opened_at).toLocaleString()}</td>
-                  <td className="py-2 px-3">{s.branch_name_en} · {s.user_name}</td>
-                  <td className="py-2 px-3 uppercase font-bold text-[10px]">{s.status}</td>
+                  <td className="py-2 px-3">{lang === 'ar' ? s.branch_name_ar : s.branch_name_en} · {s.user_name}</td>
+                  <td className="py-2 px-3 uppercase font-bold text-[10px]">{trStatus(s.status, lang)}</td>
                   <td className="py-2 px-3 text-end font-mono">{formatKwd(s.total_sales_fils)}</td>
                   <td className="py-2 px-3 text-end font-mono">{formatKwd(s.expected_cash_fils)}</td>
                   <td className="py-2 px-3 text-end font-mono">{s.closing_cash_fils !== null ? formatKwd(s.closing_cash_fils) : '—'}</td>
@@ -150,7 +150,7 @@ export function ReportsPage({ lang, branchId }: Props) {
                 </tr>
               ))}
               {shifts.length === 0 && (
-                <tr><td colSpan={7} className="py-6 text-center text-slate-400">No shifts recorded yet.</td></tr>
+                <tr><td colSpan={7} className="py-6 text-center text-slate-400">{t(lang, 'No shifts recorded yet.', 'لا توجد ورديات مسجلة بعد.')}</td></tr>
               )}
             </tbody>
           </table>

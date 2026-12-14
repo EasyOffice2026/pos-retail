@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { ArrowLeftRight, ClipboardCheck, Sliders } from 'lucide-react';
 import { api, formatKwd } from '../lib/api';
-import { tr } from '../lib/i18n';
+import { t, tr, trMovement, trUnit } from '../lib/i18n';
 import { Branch, Lang } from '../types';
 
 interface StockRow {
@@ -80,7 +80,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
   async function submitAdjust(e: FormEvent) {
     e.preventDefault();
     if (!branchId) {
-      setMsg('Select a specific branch from the top bar before adjusting stock.');
+      setMsg(t(lang, 'Select a specific branch from the top bar before adjusting stock.', 'اختر فرعاً محدداً من الشريط العلوي قبل تعديل المخزون.'));
       return;
     }
     if (!adjItemId || !adjDelta) return;
@@ -90,14 +90,14 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
     });
     setAdjDelta('');
     setAdjNotes('');
-    setMsg('Stock adjusted');
+    setMsg(t(lang, 'Stock adjusted', 'تم تعديل المخزون'));
     await load();
   }
 
   async function submitCount(e: FormEvent) {
     e.preventDefault();
     if (!branchId) {
-      setMsg('Select a specific branch from the top bar before posting a stock count.');
+      setMsg(t(lang, 'Select a specific branch from the top bar before posting a stock count.', 'اختر فرعاً محدداً من الشريط العلوي قبل ترحيل الجرد.'));
       return;
     }
     const lines = Object.entries(counts)
@@ -110,7 +110,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
     });
     setCounts({});
     setCountNotes('');
-    setMsg(`Stock count ${res.count_no} saved (${res.variances.length} variances adjusted)`);
+    setMsg(t(lang, `Stock count ${res.count_no} saved (${res.variances.length} variances adjusted)`, `تم حفظ الجرد ${res.count_no} (تسوية ${res.variances.length} فروقات)`));
     await load();
   }
 
@@ -127,7 +127,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       }),
     });
     setTrNotes('');
-    setMsg(`Transfer ${res.transfer_no} completed`);
+    setMsg(t(lang, `Transfer ${res.transfer_no} completed`, `تم التحويل ${res.transfer_no} بنجاح`));
     await load();
   }
 
@@ -138,15 +138,15 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{tr('inventory', lang)}</h1>
-          <div className="text-xs text-slate-500">Total Stock Valuation: <span className="font-bold text-slate-800">{formatKwd(totalValuation)}</span></div>
+          <div className="text-xs text-slate-500">{t(lang, 'Total Stock Valuation:', 'إجمالي قيمة المخزون:')} <span className="font-bold text-slate-800">{formatKwd(totalValuation)}</span></div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {[
-            ['stock', 'Stock Levels'],
-            ['movements', 'Ledger'],
-            ['adjust', 'Adjust'],
-            ['count', 'Stock Count'],
-            ['transfer', 'Transfer'],
+            ['stock', t(lang, 'Stock Levels', 'مستويات المخزون')],
+            ['movements', t(lang, 'Ledger', 'حركة المخزون')],
+            ['adjust', t(lang, 'Adjust', 'تعديل')],
+            ['count', t(lang, 'Stock Count', 'جرد المخزون')],
+            ['transfer', t(lang, 'Transfer', 'تحويل بين الفروع')],
           ].map(([k, label]) => (
             <button
               key={k}
@@ -170,18 +170,18 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
         <div className="space-y-3">
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
             <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
-            Show Low Stock Only
+            {t(lang, 'Show Low Stock Only', 'عرض الأصناف المنخفضة فقط')}
           </label>
           <div className="bg-white rounded-xl border overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50 border-b text-slate-600">
-                  <th className="py-2.5 px-3 text-start">SKU</th>
-                  <th className="py-2.5 px-3 text-start">Part</th>
-                  <th className="py-2.5 px-3 text-end">On Hand</th>
-                  <th className="py-2.5 px-3 text-end">Threshold</th>
-                  <th className="py-2.5 px-3 text-end">Avg Cost</th>
-                  <th className="py-2.5 px-3 text-end">Valuation</th>
+                  <th className="py-2.5 px-3 text-start">{t(lang, 'SKU', 'الرمز')}</th>
+                  <th className="py-2.5 px-3 text-start">{t(lang, 'Part', 'القطعة')}</th>
+                  <th className="py-2.5 px-3 text-end">{t(lang, 'On Hand', 'المتوفر')}</th>
+                  <th className="py-2.5 px-3 text-end">{t(lang, 'Threshold', 'حد التنبيه')}</th>
+                  <th className="py-2.5 px-3 text-end">{t(lang, 'Avg Cost', 'متوسط التكلفة')}</th>
+                  <th className="py-2.5 px-3 text-end">{t(lang, 'Valuation', 'القيمة')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -194,7 +194,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                     </td>
                     <td className="py-2.5 px-3 text-end">
                       <span className={`px-2 py-0.5 rounded-full font-bold ${r.is_low_stock ? 'bg-red-100 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
-                        {r.qty} {r.unit}
+                        {r.qty} {trUnit(r.unit, lang)}
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-end text-slate-500">{r.low_stock_threshold}</td>
@@ -213,13 +213,13 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
           <table className="w-full text-xs">
             <thead>
               <tr className="bg-slate-50 border-b text-slate-600">
-                <th className="py-2.5 px-3 text-start">Date</th>
-                <th className="py-2.5 px-3 text-start">Branch</th>
-                <th className="py-2.5 px-3 text-start">Item</th>
-                <th className="py-2.5 px-3 text-start">Type</th>
-                <th className="py-2.5 px-3 text-end">Change</th>
-                <th className="py-2.5 px-3 text-end">After</th>
-                <th className="py-2.5 px-3 text-start">Notes</th>
+                <th className="py-2.5 px-3 text-start">{t(lang, 'Date', 'التاريخ')}</th>
+                <th className="py-2.5 px-3 text-start">{tr('branch', lang)}</th>
+                <th className="py-2.5 px-3 text-start">{t(lang, 'Item', 'الصنف')}</th>
+                <th className="py-2.5 px-3 text-start">{t(lang, 'Type', 'النوع')}</th>
+                <th className="py-2.5 px-3 text-end">{t(lang, 'Change', 'التغيير')}</th>
+                <th className="py-2.5 px-3 text-end">{t(lang, 'After', 'بعد الحركة')}</th>
+                <th className="py-2.5 px-3 text-start">{t(lang, 'Notes', 'ملاحظات')}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -228,7 +228,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                   <td className="py-2 px-3 text-slate-500">{new Date(m.created_at).toLocaleString()}</td>
                   <td className="py-2 px-3">{m.branch_name_en}</td>
                   <td className="py-2 px-3"><span className="font-mono">{m.sku}</span> · {m.item_name_en}</td>
-                  <td className="py-2 px-3 uppercase text-[10px] font-bold">{m.movement_type}</td>
+                  <td className="py-2 px-3 uppercase text-[10px] font-bold">{trMovement(m.movement_type, lang)}</td>
                   <td className={`py-2 px-3 text-end font-bold ${m.qty_delta >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                     {m.qty_delta >= 0 ? `+${m.qty_delta}` : m.qty_delta}
                   </td>
@@ -243,33 +243,33 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
 
       {tab === 'adjust' && (
         <form onSubmit={submitAdjust} className="bg-white rounded-xl border p-5 max-w-lg space-y-3 text-xs">
-          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><Sliders className="w-4 h-4" /> Manual Stock Adjustment</div>
+          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><Sliders className="w-4 h-4" /> {t(lang, 'Manual Stock Adjustment', 'تعديل المخزون يدوياً')}</div>
           <select required value={adjItemId} onChange={(e) => setAdjItemId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
-            <option value="">Select Part...</option>
-            {stock.map((s) => <option key={s.item_id} value={s.item_id}>{s.sku} — {s.name_en} (Qty: {s.qty})</option>)}
+            <option value="">{t(lang, 'Select Part...', 'اختر القطعة...')}</option>
+            {stock.map((s) => <option key={s.item_id} value={s.item_id}>{s.sku} — {lang === 'ar' ? s.name_ar : s.name_en} ({t(lang, 'Qty:', 'الكمية:')} {s.qty})</option>)}
           </select>
-          <input required type="number" step="0.5" placeholder="Quantity Change (e.g. -2 for damaged, +5 for found)" value={adjDelta} onChange={(e) => setAdjDelta(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-          <input placeholder="Reason / Notes (e.g. Damaged filter)" value={adjNotes} onChange={(e) => setAdjNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+          <input required type="number" step="0.5" placeholder={t(lang, 'Quantity Change (e.g. -2 for damaged, +5 for found)', 'تغيير الكمية (مثال: -2 تالف، +5 زيادة)')} value={adjDelta} onChange={(e) => setAdjDelta(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+          <input placeholder={t(lang, 'Reason / Notes (e.g. Damaged filter)', 'السبب / الملاحظات')} value={adjNotes} onChange={(e) => setAdjNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
           <button type="submit" disabled={!branchId} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">
-            {branchId ? 'Apply Adjustment' : 'Select a Branch First'}
+            {branchId ? t(lang, 'Apply Adjustment', 'تطبيق التعديل') : t(lang, 'Select a Branch First', 'اختر فرعاً أولاً')}
           </button>
         </form>
       )}
 
       {tab === 'count' && (
         <form onSubmit={submitCount} className="bg-white rounded-xl border p-5 space-y-3 text-xs">
-          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ClipboardCheck className="w-4 h-4" /> Physical Stock Count & Reconciliation</div>
+          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ClipboardCheck className="w-4 h-4" /> {t(lang, 'Physical Stock Count & Reconciliation', 'الجرد الفعلي وتسوية المخزون')}</div>
           <div className="divide-y max-h-80 overflow-y-auto">
             {stock.map((s) => (
               <div key={s.item_id} className="py-2 flex items-center justify-between gap-3">
                 <div>
-                  <span className="font-mono font-semibold">{s.sku}</span> — {s.name_en}
-                  <span className="text-slate-400 ms-2">(System: {s.qty})</span>
+                  <span className="font-mono font-semibold">{s.sku}</span> — {lang === 'ar' ? s.name_ar : s.name_en}
+                  <span className="text-slate-400 ms-2">({t(lang, 'System:', 'النظام:')} {s.qty})</span>
                 </div>
                 <input
                   type="number"
                   step="0.5"
-                  placeholder="Counted"
+                  placeholder={t(lang, 'Counted', 'المعدود')}
                   value={counts[s.item_id] ?? ''}
                   onChange={(e) => setCounts((p) => ({ ...p, [s.item_id]: e.target.value }))}
                   className="w-28 px-2.5 py-1.5 rounded border text-end"
@@ -277,37 +277,37 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
               </div>
             ))}
           </div>
-          <input placeholder="Count Notes..." value={countNotes} onChange={(e) => setCountNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+          <input placeholder={t(lang, 'Count Notes...', 'ملاحظات الجرد...')} value={countNotes} onChange={(e) => setCountNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
           <button type="submit" disabled={!branchId} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">
-            {branchId ? 'Post Stock Count' : 'Select a Branch First'}
+            {branchId ? t(lang, 'Post Stock Count', 'ترحيل الجرد') : t(lang, 'Select a Branch First', 'اختر فرعاً أولاً')}
           </button>
         </form>
       )}
 
       {tab === 'transfer' && (
         <form onSubmit={submitTransfer} className="bg-white rounded-xl border p-5 max-w-lg space-y-3 text-xs">
-          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ArrowLeftRight className="w-4 h-4" /> Multi-Branch Stock Transfer</div>
+          <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ArrowLeftRight className="w-4 h-4" /> {t(lang, 'Multi-Branch Stock Transfer', 'تحويل المخزون بين الفروع')}</div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold mb-1">From Branch</label>
+              <label className="block font-semibold mb-1">{t(lang, 'From Branch', 'من فرع')}</label>
               <select value={fromBranch} onChange={(e) => setFromBranch(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name_en}</option>)}
+                {branches.map((b) => <option key={b.id} value={b.id}>{lang === 'ar' ? b.name_ar : b.name_en}</option>)}
               </select>
             </div>
             <div>
-              <label className="block font-semibold mb-1">To Branch</label>
+              <label className="block font-semibold mb-1">{t(lang, 'To Branch', 'إلى فرع')}</label>
               <select value={toBranch} onChange={(e) => setToBranch(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name_en}</option>)}
+                {branches.map((b) => <option key={b.id} value={b.id}>{lang === 'ar' ? b.name_ar : b.name_en}</option>)}
               </select>
             </div>
           </div>
           <select required value={trItemId} onChange={(e) => setTrItemId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
-            <option value="">Select Part...</option>
-            {stock.map((s) => <option key={s.item_id} value={s.item_id}>{s.sku} — {s.name_en}</option>)}
+            <option value="">{t(lang, 'Select Part...', 'اختر القطعة...')}</option>
+            {stock.map((s) => <option key={s.item_id} value={s.item_id}>{s.sku} — {lang === 'ar' ? s.name_ar : s.name_en}</option>)}
           </select>
-          <input required type="number" min="0.5" step="0.5" value={trQty} onChange={(e) => setTrQty(e.target.value)} className="w-full px-3 py-2 rounded-lg border" placeholder="Quantity" />
-          <input placeholder="Transfer Notes" value={trNotes} onChange={(e) => setTrNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-          <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Transfer Stock</button>
+          <input required type="number" min="0.5" step="0.5" value={trQty} onChange={(e) => setTrQty(e.target.value)} className="w-full px-3 py-2 rounded-lg border" placeholder={t(lang, 'Quantity', 'الكمية')} />
+          <input placeholder={t(lang, 'Transfer Notes', 'ملاحظات التحويل')} value={trNotes} onChange={(e) => setTrNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
+          <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">{t(lang, 'Transfer Stock', 'تحويل المخزون')}</button>
         </form>
       )}
     </div>

@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy.orm import Session
 
 from app.auth import hash_password
@@ -12,6 +14,30 @@ from app.models import (
     Vehicle,
 )
 from app.stock_service import adjust_stock
+
+
+def bootstrap_admin_from_env(db: Session) -> None:
+    if db.query(User).count() > 0:
+        return
+    admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
+    if not admin_password:
+        return
+    admin_username = os.getenv("ADMIN_USERNAME", "admin").strip() or "admin"
+    branch = db.query(Branch).first()
+    if not branch:
+        branch = Branch(code="MAIN-01", name_en="Main Branch", name_ar="الفرع الرئيسي")
+        db.add(branch)
+        db.flush()
+    db.add(
+        User(
+            username=admin_username,
+            full_name="Administrator",
+            password_hash=hash_password(admin_password),
+            role="admin",
+            branch_id=branch.id,
+        )
+    )
+    db.commit()
 
 
 def seed_demo_data(db: Session) -> None:

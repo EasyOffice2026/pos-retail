@@ -17,18 +17,20 @@ from app.routers import (
     purchasing_routes,
     report_routes,
 )
-from app.seed import seed_demo_data
+from app.seed import bootstrap_admin_from_env, seed_demo_data
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    if DEMO_SEED:
-        db = SessionLocal()
-        try:
+    db = SessionLocal()
+    try:
+        if DEMO_SEED:
             seed_demo_data(db)
-        finally:
-            db.close()
+        else:
+            bootstrap_admin_from_env(db)
+    finally:
+        db.close()
     yield
 
 

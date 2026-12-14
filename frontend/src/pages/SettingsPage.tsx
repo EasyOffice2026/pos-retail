@@ -116,7 +116,7 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
               <div key={u.id} className="py-2 flex justify-between">
                 <div>
                   <div className="font-semibold">{u.full_name} <span className="font-mono text-slate-400">(@{u.username})</span></div>
-                  <div className="text-slate-500">{u.branch_name_en ?? 'All Branches'} {u.pin_code ? `· PIN: ${u.pin_code}` : ''}</div>
+                  <div className="text-slate-500">{u.branch_name_en ?? 'All Branches'} {u.has_pin ? '· PIN set' : ''}</div>
                 </div>
                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 h-fit font-bold uppercase text-[10px]">{u.role}</span>
               </div>

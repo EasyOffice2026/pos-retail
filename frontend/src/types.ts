@@ -8,7 +8,7 @@ export interface User {
   branch_id: number | null;
   branch_name_en: string | null;
   branch_name_ar: string | null;
-  pin_code: string | null;
+  has_pin: boolean;
   is_active: boolean;
 }
 

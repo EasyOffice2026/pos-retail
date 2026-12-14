@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+import time
+from collections import defaultdict, deque
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -7,6 +10,34 @@ from app.database import get_db
 from app.models import Branch, User
 
 router = APIRouter(prefix="/api", tags=["auth-users-branches"])
+
+_PIN_WINDOW_SECS = 300
+_PIN_MAX_FAILURES = 5
+_pin_failures: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _client_key(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_pin_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    q = _pin_failures[key]
+    while q and now - q[0] > _PIN_WINDOW_SECS:
+        q.popleft()
+    if len(q) >= _PIN_MAX_FAILURES:
+        raise HTTPException(status_code=429, detail="Too many failed PIN attempts. Try again in 5 minutes.")
+
+
+def _record_pin_failure(key: str) -> None:
+    _pin_failures[key].append(time.monotonic())
+
+
+def _clear_pin_failures(key: str) -> None:
+    _pin_failures.pop(key, None)
 
 
 class LoginRequest(BaseModel):
@@ -61,7 +92,7 @@ def _serialize_user(u: User) -> dict:
         "branch_id": u.branch_id,
         "branch_name_en": u.branch.name_en if u.branch else None,
         "branch_name_ar": u.branch.name_ar if u.branch else None,
-        "pin_code": u.pin_code,
+        "has_pin": bool(u.pin_code),
         "is_active": u.is_active,
     }
 
@@ -87,10 +118,14 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/pin-login")
-def pin_login(body: PinLoginRequest, db: Session = Depends(get_db)):
+def pin_login(body: PinLoginRequest, request: Request, db: Session = Depends(get_db)):
+    key = _client_key(request)
+    _check_pin_rate_limit(key)
     user = db.query(User).filter(User.pin_code == body.pin_code.strip(), User.is_active.is_(True)).first()
     if not user:
+        _record_pin_failure(key)
         raise HTTPException(status_code=401, detail="Invalid PIN")
+    _clear_pin_failures(key)
     return {"access_token": create_access_token(user), "token_type": "bearer", "user": _serialize_user(user)}
 
 

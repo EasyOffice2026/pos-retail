@@ -1,0 +1,195 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
+from app.database import get_db
+from app.models import Branch, User
+
+router = APIRouter(prefix="/api", tags=["auth-users-branches"])
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class PinLoginRequest(BaseModel):
+    pin_code: str
+
+
+class UserCreate(BaseModel):
+    username: str
+    full_name: str
+    role: str = "cashier"
+    branch_id: int | None = None
+    pin_code: str | None = None
+    password: str
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = None
+    role: str | None = None
+    branch_id: int | None = None
+    pin_code: str | None = None
+    password: str | None = None
+    is_active: bool | None = None
+
+
+class BranchCreate(BaseModel):
+    code: str
+    name_en: str
+    name_ar: str
+    phone: str = ""
+    address: str = ""
+
+
+class BranchUpdate(BaseModel):
+    name_en: str | None = None
+    name_ar: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    is_active: bool | None = None
+
+
+def _serialize_user(u: User) -> dict:
+    return {
+        "id": u.id,
+        "username": u.username,
+        "full_name": u.full_name,
+        "role": u.role,
+        "branch_id": u.branch_id,
+        "branch_name_en": u.branch.name_en if u.branch else None,
+        "branch_name_ar": u.branch.name_ar if u.branch else None,
+        "pin_code": u.pin_code,
+        "is_active": u.is_active,
+    }
+
+
+def _serialize_branch(b: Branch) -> dict:
+    return {
+        "id": b.id,
+        "code": b.code,
+        "name_en": b.name_en,
+        "name_ar": b.name_ar,
+        "phone": b.phone,
+        "address": b.address,
+        "is_active": b.is_active,
+    }
+
+
+@router.post("/auth/login")
+def login(body: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == body.username.strip()).first()
+    if not user or not user.is_active or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    return {"access_token": create_access_token(user), "token_type": "bearer", "user": _serialize_user(user)}
+
+
+@router.post("/auth/pin-login")
+def pin_login(body: PinLoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.pin_code == body.pin_code.strip(), User.is_active.is_(True)).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid PIN")
+    return {"access_token": create_access_token(user), "token_type": "bearer", "user": _serialize_user(user)}
+
+
+@router.get("/auth/me")
+def me(user: User = Depends(get_current_user)):
+    return _serialize_user(user)
+
+
+@router.get("/branches")
+def list_branches(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    rows = db.query(Branch).order_by(Branch.id).all()
+    return [_serialize_branch(b) for b in rows]
+
+
+@router.post("/branches")
+def create_branch(
+    body: BranchCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin"])),
+):
+    if db.query(Branch).filter(Branch.code == body.code.strip()).first():
+        raise HTTPException(status_code=400, detail="Branch code already exists")
+    b = Branch(
+        code=body.code.strip(),
+        name_en=body.name_en.strip(),
+        name_ar=body.name_ar.strip(),
+        phone=body.phone.strip(),
+        address=body.address.strip(),
+    )
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    return _serialize_branch(b)
+
+
+@router.patch("/branches/{branch_id}")
+def update_branch(
+    branch_id: int,
+    body: BranchUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin"])),
+):
+    b = db.query(Branch).filter(Branch.id == branch_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Branch not found")
+    for field, val in body.model_dump(exclude_none=True).items():
+        setattr(b, field, val)
+    db.commit()
+    db.refresh(b)
+    return _serialize_branch(b)
+
+
+@router.get("/users")
+def list_users(
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin", "manager"])),
+):
+    return [_serialize_user(u) for u in db.query(User).order_by(User.id).all()]
+
+
+@router.post("/users")
+def create_user(
+    body: UserCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin"])),
+):
+    if body.role not in {"admin", "manager", "cashier", "storekeeper"}:
+        raise HTTPException(status_code=400, detail="Invalid role")
+    if db.query(User).filter(User.username == body.username.strip()).first():
+        raise HTTPException(status_code=400, detail="Username already exists")
+    u = User(
+        username=body.username.strip(),
+        full_name=body.full_name.strip(),
+        role=body.role,
+        branch_id=body.branch_id,
+        pin_code=body.pin_code.strip() if body.pin_code else None,
+        password_hash=hash_password(body.password),
+    )
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return _serialize_user(u)
+
+
+@router.patch("/users/{user_id}")
+def update_user(
+    user_id: int,
+    body: UserUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin"])),
+):
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    data = body.model_dump(exclude_none=True)
+    if "password" in data:
+        u.password_hash = hash_password(data.pop("password"))
+    for k, v in data.items():
+        setattr(u, k, v)
+    db.commit()
+    db.refresh(u)
+    return _serialize_user(u)

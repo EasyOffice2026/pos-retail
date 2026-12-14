@@ -156,7 +156,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     setActiveSaleId(sale.id);
     setCustomerId(sale.customer_id ?? '');
     setVehicleId(sale.vehicle_id ?? '');
-    setOdometer(sale.odometer ? String(sale.odometer) : '');
+    setOdometer(sale.odometer != null ? String(sale.odometer) : '');
     setTicketNotes(sale.ticket_notes ?? '');
     setDiscountKwd(sale.discount_fils ? (sale.discount_fils / 1000).toFixed(3) : '');
     const restored: CartLine[] = [];

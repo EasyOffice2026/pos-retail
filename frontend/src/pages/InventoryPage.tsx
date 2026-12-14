@@ -79,10 +79,14 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
 
   async function submitAdjust(e: FormEvent) {
     e.preventDefault();
+    if (!branchId) {
+      setMsg('Select a specific branch from the top bar before adjusting stock.');
+      return;
+    }
     if (!adjItemId || !adjDelta) return;
     await api('/api/inventory/adjust', {
       method: 'POST',
-      body: JSON.stringify({ branch_id: branchId || branches[0]?.id, item_id: Number(adjItemId), qty_delta: Number(adjDelta), notes: adjNotes }),
+      body: JSON.stringify({ branch_id: branchId, item_id: Number(adjItemId), qty_delta: Number(adjDelta), notes: adjNotes }),
     });
     setAdjDelta('');
     setAdjNotes('');
@@ -92,13 +96,17 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
 
   async function submitCount(e: FormEvent) {
     e.preventDefault();
+    if (!branchId) {
+      setMsg('Select a specific branch from the top bar before posting a stock count.');
+      return;
+    }
     const lines = Object.entries(counts)
       .filter(([, v]) => v !== '')
       .map(([id, v]) => ({ item_id: Number(id), counted_qty: Number(v) }));
     if (lines.length === 0) return;
     const res = await api<{ count_no: string; variances: unknown[] }>('/api/inventory/counts', {
       method: 'POST',
-      body: JSON.stringify({ branch_id: branchId || branches[0]?.id, notes: countNotes, lines }),
+      body: JSON.stringify({ branch_id: branchId, notes: countNotes, lines }),
     });
     setCounts({});
     setCountNotes('');
@@ -242,7 +250,9 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
           </select>
           <input required type="number" step="0.5" placeholder="Quantity Change (e.g. -2 for damaged, +5 for found)" value={adjDelta} onChange={(e) => setAdjDelta(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
           <input placeholder="Reason / Notes (e.g. Damaged filter)" value={adjNotes} onChange={(e) => setAdjNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-          <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Apply Adjustment</button>
+          <button type="submit" disabled={!branchId} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">
+            {branchId ? 'Apply Adjustment' : 'Select a Branch First'}
+          </button>
         </form>
       )}
 
@@ -268,7 +278,9 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
             ))}
           </div>
           <input placeholder="Count Notes..." value={countNotes} onChange={(e) => setCountNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
-          <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold">Post Stock Count</button>
+          <button type="submit" disabled={!branchId} className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-40">
+            {branchId ? 'Post Stock Count' : 'Select a Branch First'}
+          </button>
         </form>
       )}
 

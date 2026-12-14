@@ -1,3 +1,4 @@
+import os
 import time
 from collections import defaultdict, deque
 
@@ -17,9 +18,10 @@ _pin_failures: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _client_key(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
+    if os.getenv("FLY_APP_NAME"):
+        fly_ip = request.headers.get("fly-client-ip", "").strip()
+        if fly_ip:
+            return fly_ip
     return request.client.host if request.client else "unknown"
 
 

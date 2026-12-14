@@ -19,8 +19,8 @@ from app.stock_service import adjust_stock
 def bootstrap_admin_from_env(db: Session) -> None:
     if db.query(User).count() > 0:
         return
-    admin_password = os.getenv("ADMIN_PASSWORD", "").strip()
-    if not admin_password:
+    admin_password = os.getenv("ADMIN_PASSWORD", "")
+    if not admin_password.strip():
         return
     admin_username = os.getenv("ADMIN_USERNAME", "admin").strip() or "admin"
     branch = db.query(Branch).first()

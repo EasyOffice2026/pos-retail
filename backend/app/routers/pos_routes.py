@@ -673,6 +673,12 @@ def create_return(
             )
         )
 
+    all_returned = all(ln.returned_qty >= ln.qty - 1e-6 for ln in sale.lines)
+    if all_returned and return_lines and total_refund < max_remaining_refund:
+        diff = max_remaining_refund - total_refund
+        return_lines[-1].refund_fils += diff
+        total_refund += diff
+
     ret = SaleReturn(
         return_no=_next_number(db, SaleReturn, SaleReturn.return_no, "RET"),
         sale_id=sale.id,
@@ -701,7 +707,7 @@ def create_return(
             sale_line = line_map[rl.sale_line_id]
             if sale_line.item_type == "service":
                 tag = f"(bundle: {sale_line.sku})"
-                matched = [m for m in orig_movements if tag in (m.notes or "")]
+                matched = [m for m in orig_movements if (m.notes or "").endswith(tag)]
                 if matched:
                     ratio = rl.qty / sale_line.qty if sale_line.qty else 0.0
                     for m in matched:
@@ -756,7 +762,6 @@ def create_return(
                 )
             )
 
-    all_returned = all(ln.returned_qty >= ln.qty - 1e-6 for ln in sale.lines)
     sale.status = "refunded" if all_returned else "partial_refund"
     db.commit()
     return {

@@ -308,7 +308,7 @@ export function CatalogPage({ lang, branchId }: Props) {
                     </select>
                     <input
                       type="number"
-                      step="0.5"
+                      step="any"
                       min="0.1"
                       value={bp.qty}
                       onChange={(e) =>

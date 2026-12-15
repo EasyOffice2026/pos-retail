@@ -407,11 +407,12 @@ export function PosTerminalPage({ lang, branchId }: Props) {
       (m) => m.name_en.toLowerCase() === makeText.toLowerCase() || m.name_ar === makeText
     );
     if (!mk) {
+      setFitFilter(EMPTY_FITMENT_FILTER);
       flash(
         t(
           lang,
-          `Make "${makeText}" is not in Car Data yet — add it in Catalog to filter compatible parts`,
-          `الشركة "${makeText}" غير مضافة في بيانات السيارات بعد — أضفها في الكتالوج لتصفية القطع المتوافقة`
+          `Make "${makeText}" is not in Car Data yet — cleared vehicle filter; add it in Catalog`,
+          `الشركة "${makeText}" غير مضافة في بيانات السيارات بعد — تم مسح الفلتر؛ أضفها في الكتالوج`
         )
       );
       return;
@@ -424,11 +425,12 @@ export function PosTerminalPage({ lang, branchId }: Props) {
         )
       : undefined;
     if (modelText && !md) {
+      setFitFilter(EMPTY_FITMENT_FILTER);
       flash(
         t(
           lang,
-          `Model "${makeText} ${modelText}" is not in Car Data yet — add it in Catalog to avoid incompatible parts`,
-          `الموديل "${makeText} ${modelText}" غير مضاف في بيانات السيارات بعد — أضفه في الكتالوج لتجنب القطع غير المتوافقة`
+          `Model "${makeText} ${modelText}" is not in Car Data yet — cleared vehicle filter; add it in Catalog`,
+          `الموديل "${makeText} ${modelText}" غير مضاف في بيانات السيارات بعد — تم مسح الفلتر؛ أضفه في الكتالوج`
         )
       );
       return;

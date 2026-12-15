@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { CatalogItem, Category, Lang } from '../types';
@@ -13,6 +13,7 @@ export function CatalogPage({ lang, branchId }: Props) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [tab, setTab] = useState<'all' | 'part' | 'service'>('all');
+  const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<CatalogItem | null>(null);
 
@@ -115,88 +116,142 @@ export function CatalogPage({ lang, branchId }: Props) {
   }
 
   const allParts = items.filter((i) => i.item_type === 'part');
-  const shown = items.filter((i) => tab === 'all' || i.item_type === tab);
+  const allServices = items.filter((i) => i.item_type === 'service');
+  const lowCount = allParts.filter((i) => i.is_low_stock).length;
+  const shown = items.filter((i) => {
+    if (tab !== 'all' && i.item_type !== tab) return false;
+    if (search.trim()) {
+      const n = search.trim().toLowerCase();
+      return (
+        i.sku.toLowerCase().includes(n) ||
+        (i.barcode ?? '').toLowerCase().includes(n) ||
+        i.name_en.toLowerCase().includes(n) ||
+        i.name_ar.toLowerCase().includes(n) ||
+        i.brand.toLowerCase().includes(n) ||
+        i.variant.toLowerCase().includes(n)
+      );
+    }
+    return true;
+  });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-xl font-bold text-slate-900">{tr('catalog', lang)}</h1>
-          <div className="flex gap-1 ms-3">
-            {(['all', 'part', 'service'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold ${
-                  tab === t ? 'bg-slate-900 text-white' : 'bg-white border text-slate-600'
-                }`}
-              >
-                {t === 'all' ? tr('all', lang) : t === 'part' ? tr('parts', lang) : tr('services', lang)}
-              </button>
-            ))}
-          </div>
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900">{tr('catalog', lang)}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {t(lang, 'Manage spare parts, barcodes, pricing, and bundled garage services', 'إدارة قطع الغيار والباركود والأسعار وباقات خدمات الورشة')}
+          </p>
         </div>
         <button
           onClick={openNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-blue-600/20 hover:brightness-105 transition"
         >
           <Plus className="w-4 h-4" />
           {t(lang, 'Add Part / Service', 'إضافة قطعة / خدمة')}
         </button>
       </div>
 
-      <div className="bg-white rounded-xl border overflow-x-auto">
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">{t(lang, 'Total Catalog', 'إجمالي الأصناف')}</div>
+          <div className="text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">{items.length}</div>
+        </div>
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">{tr('parts', lang)}</div>
+          <div className="text-lg font-extrabold text-blue-700 mt-0.5 tabular-nums">{allParts.length}</div>
+        </div>
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">{tr('services', lang)}</div>
+          <div className="text-lg font-extrabold text-emerald-700 mt-0.5 tabular-nums">{allServices.length}</div>
+        </div>
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
+          <div className="text-[11px] font-semibold text-slate-500">{tr('lowStock', lang)}</div>
+          <div className={`text-lg font-extrabold mt-0.5 tabular-nums ${lowCount > 0 ? 'text-red-600' : 'text-slate-900'}`}>{lowCount}</div>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-white ring-1 ring-slate-200/80 shadow-2xs">
+          {(['all', 'part', 'service'] as const).map((tp) => (
+            <button
+              key={tp}
+              onClick={() => setTab(tp)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                tab === tp ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tp === 'all' ? tr('all', lang) : tp === 'part' ? tr('parts', lang) : tr('services', lang)}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-72">
+          <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-2.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t(lang, 'Search SKU, barcode, name, brand...', 'ابحث بالرمز أو الباركود أو الاسم أو العلامة...')}
+            className="w-full ps-10 pe-3 py-2 rounded-xl ring-1 ring-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="bg-slate-50 border-b text-slate-600">
-              <th className="py-2.5 px-3 text-start">{t(lang, 'SKU / Barcode', 'الرمز / الباركود')}</th>
-              <th className="py-2.5 px-3 text-start">{t(lang, 'Name', 'الاسم')}</th>
-              <th className="py-2.5 px-3 text-start">{t(lang, 'Type', 'النوع')}</th>
-              <th className="py-2.5 px-3 text-start">{t(lang, 'Brand / Variant', 'العلامة / الفئة')}</th>
-              <th className="py-2.5 px-3 text-end">{t(lang, 'Cost', 'التكلفة')}</th>
-              <th className="py-2.5 px-3 text-end">{t(lang, 'Price', 'السعر')}</th>
-              <th className="py-2.5 px-3 text-end">{t(lang, 'Stock / Bundle', 'المخزون / الباقة')}</th>
-              <th className="py-2.5 px-3 text-end">{t(lang, 'Action', 'إجراء')}</th>
+            <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-semibold">
+              <th className="py-3 px-4 text-start">{t(lang, 'SKU / Barcode', 'الرمز / الباركود')}</th>
+              <th className="py-3 px-4 text-start">{t(lang, 'Name', 'الاسم')}</th>
+              <th className="py-3 px-4 text-start">{t(lang, 'Type', 'النوع')}</th>
+              <th className="py-3 px-4 text-start">{t(lang, 'Brand / Variant', 'العلامة / الفئة')}</th>
+              <th className="py-3 px-4 text-end">{t(lang, 'Cost', 'التكلفة')}</th>
+              <th className="py-3 px-4 text-end">{t(lang, 'Price', 'السعر')}</th>
+              <th className="py-3 px-4 text-end">{t(lang, 'Stock / Bundle', 'المخزون / الباقة')}</th>
+              <th className="py-3 px-4 text-end">{t(lang, 'Action', 'إجراء')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody className="divide-y divide-slate-100">
             {shown.map((it) => (
-              <tr key={it.id} className="hover:bg-slate-50">
-                <td className="py-2.5 px-3 font-mono">
-                  <div className="font-semibold text-slate-900">{it.sku}</div>
+              <tr key={it.id} className="hover:bg-slate-50/70 transition">
+                <td className="py-3 px-4 font-mono">
+                  <div className="font-bold text-slate-900">{it.sku}</div>
                   {it.barcode && <div className="text-[11px] text-slate-400">{it.barcode}</div>}
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-3 px-4">
                   <div className="font-semibold text-slate-900">{lang === 'ar' ? it.name_ar : it.name_en}</div>
-                  <div className="text-slate-500">{lang === 'ar' ? it.name_en : it.name_ar}</div>
+                  <div className="text-slate-400 text-[11px]">{lang === 'ar' ? it.name_en : it.name_ar}</div>
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-3 px-4">
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      it.item_type === 'service' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      it.item_type === 'service'
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+                        : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70'
                     }`}
                   >
                     {trItemType(it.item_type, lang)}
                   </span>
                 </td>
-                <td className="py-2.5 px-3 text-slate-600">
+                <td className="py-3 px-4 text-slate-600">
                   {it.brand} {it.variant ? `· ${it.variant}` : ''}
                 </td>
-                <td className="py-2.5 px-3 text-end font-mono">{formatKwd(it.cost_fils)}</td>
-                <td className="py-2.5 px-3 text-end font-mono font-bold">{formatKwd(it.price_fils)}</td>
-                <td className="py-2.5 px-3 text-end">
+                <td className="py-3 px-4 text-end font-mono tabular-nums text-slate-600">{formatKwd(it.cost_fils)}</td>
+                <td className="py-3 px-4 text-end font-mono font-extrabold text-slate-900 tabular-nums">{formatKwd(it.price_fils)}</td>
+                <td className="py-3 px-4 text-end tabular-nums">
                   {it.item_type === 'part' ? (
-                    <span className={`font-semibold ${it.is_low_stock ? 'text-red-600' : 'text-slate-800'}`}>
+                    <span className={`font-bold ${it.is_low_stock ? 'text-red-600' : 'text-slate-800'}`}>
                       {it.stock_qty ?? 0} {trUnit(it.unit, lang)}
                     </span>
                   ) : it.bundle_parts.length > 0 ? (
-                    <span className="text-purple-700 font-medium">{t(lang, `${it.bundle_parts.length} bundled parts`, `${it.bundle_parts.length} قطع مدمجة`)}</span>
+                    <span className="text-violet-700 font-semibold">{t(lang, `${it.bundle_parts.length} bundled parts`, `${it.bundle_parts.length} قطع مدمجة`)}</span>
                   ) : (
                     <span className="text-slate-400">{t(lang, 'Labor', 'أجرة عمل')}</span>
                   )}
                 </td>
-                <td className="py-2.5 px-3 text-end">
-                  <button onClick={() => openEdit(it)} className="px-2.5 py-1 rounded border hover:bg-slate-100 font-medium">
+                <td className="py-3 px-4 text-end">
+                  <button onClick={() => openEdit(it)} className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 transition">
                     {t(lang, 'Edit', 'تعديل')}
                   </button>
                 </td>
@@ -207,8 +262,8 @@ export function CatalogPage({ lang, branchId }: Props) {
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <form onSubmit={handleSave} className="bg-white rounded-xl shadow-xl w-full max-w-xl p-5 space-y-3 my-8">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={handleSave} className="bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 w-full max-w-xl p-6 space-y-3 my-8">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900">{editing ? t(lang, 'Edit Item', 'تعديل الصنف') : t(lang, 'New Part or Service', 'صنف أو خدمة جديدة')}</h3>
               <button type="button" onClick={() => setShowModal(false)}><X className="w-5 h-5" /></button>

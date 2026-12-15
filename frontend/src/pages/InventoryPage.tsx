@@ -137,10 +137,13 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">{tr('inventory', lang)}</h1>
-          <div className="text-xs text-slate-500">{t(lang, 'Total Stock Valuation:', 'إجمالي قيمة المخزون:')} <span className="font-bold text-slate-800">{formatKwd(totalValuation)}</span></div>
+          <h1 className="text-xl font-extrabold text-slate-900">{tr('inventory', lang)}</h1>
+          <div className="text-xs text-slate-500 mt-0.5">
+            {t(lang, 'Total Stock Valuation:', 'إجمالي قيمة المخزون:')}{' '}
+            <span className="font-extrabold text-slate-900 tabular-nums">{formatKwd(totalValuation)}</span>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-white ring-1 ring-slate-200/80 shadow-2xs gap-0.5">
           {[
             ['stock', t(lang, 'Stock Levels', 'مستويات المخزون')],
             ['movements', t(lang, 'Ledger', 'حركة المخزون')],
@@ -154,8 +157,8 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                 setTab(k as typeof tab);
                 setMsg('');
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                tab === k ? 'bg-slate-900 text-white' : 'bg-white border text-slate-700'
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                tab === k ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               {label}
@@ -172,10 +175,10 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
             <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
             {t(lang, 'Show Low Stock Only', 'عرض الأصناف المنخفضة فقط')}
           </label>
-          <div className="bg-white rounded-xl border overflow-x-auto">
+          <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="bg-slate-50 border-b text-slate-600">
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-semibold">
                   <th className="py-2.5 px-3 text-start">{t(lang, 'SKU', 'الرمز')}</th>
                   <th className="py-2.5 px-3 text-start">{t(lang, 'Part', 'القطعة')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'On Hand', 'المتوفر')}</th>
@@ -209,10 +212,10 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       )}
 
       {tab === 'movements' && (
-        <div className="bg-white rounded-xl border overflow-x-auto">
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-50 border-b text-slate-600">
+              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-semibold">
                 <th className="py-2.5 px-3 text-start">{t(lang, 'Date', 'التاريخ')}</th>
                 <th className="py-2.5 px-3 text-start">{tr('branch', lang)}</th>
                 <th className="py-2.5 px-3 text-start">{t(lang, 'Item', 'الصنف')}</th>
@@ -242,7 +245,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       )}
 
       {tab === 'adjust' && (
-        <form onSubmit={submitAdjust} className="bg-white rounded-xl border p-5 max-w-lg space-y-3 text-xs">
+        <form onSubmit={submitAdjust} className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-6 max-w-lg space-y-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><Sliders className="w-4 h-4" /> {t(lang, 'Manual Stock Adjustment', 'تعديل المخزون يدوياً')}</div>
           <select required value={adjItemId} onChange={(e) => setAdjItemId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
             <option value="">{t(lang, 'Select Part...', 'اختر القطعة...')}</option>
@@ -257,7 +260,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       )}
 
       {tab === 'count' && (
-        <form onSubmit={submitCount} className="bg-white rounded-xl border p-5 space-y-3 text-xs">
+        <form onSubmit={submitCount} className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-6 space-y-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ClipboardCheck className="w-4 h-4" /> {t(lang, 'Physical Stock Count & Reconciliation', 'الجرد الفعلي وتسوية المخزون')}</div>
           <div className="divide-y max-h-80 overflow-y-auto">
             {stock.map((s) => (
@@ -285,7 +288,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       )}
 
       {tab === 'transfer' && (
-        <form onSubmit={submitTransfer} className="bg-white rounded-xl border p-5 max-w-lg space-y-3 text-xs">
+        <form onSubmit={submitTransfer} className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-6 max-w-lg space-y-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ArrowLeftRight className="w-4 h-4" /> {t(lang, 'Multi-Branch Stock Transfer', 'تحويل المخزون بين الفروع')}</div>
           <div className="grid grid-cols-2 gap-3">
             <div>

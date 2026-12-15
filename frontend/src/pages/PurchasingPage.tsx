@@ -93,16 +93,21 @@ export function PurchasingPage({ lang, branchId }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-slate-900">{tr('purchasing', lang)}</h1>
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900">{tr('purchasing', lang)}</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {t(lang, 'Suppliers, purchase orders, and goods receipt into inventory', 'الموردون وأوامر الشراء واستلام البضائع في المخزون')}
+          </p>
+        </div>
         <div className="flex gap-2">
-          <button onClick={() => setShowSup(true)} className="px-3 py-2 rounded-lg border bg-white text-xs font-semibold hover:bg-slate-50">
+          <button onClick={() => setShowSup(true)} className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold hover:bg-slate-50 transition">
             {t(lang, '+ Supplier', '+ مورد')}
           </button>
           <button
             onClick={openNewPO}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-blue-600/20 hover:brightness-105 transition"
           >
             <Plus className="w-4 h-4" />
             {t(lang, 'New Purchase Order / GRN', 'أمر شراء / استلام بضاعة جديد')}
@@ -113,18 +118,23 @@ export function PurchasingPage({ lang, branchId }: Props) {
       {/* Suppliers Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {suppliers.map((s) => (
-          <div key={s.id} className="bg-white rounded-xl border p-3.5 text-xs">
-            <div className="font-bold text-slate-900 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5 text-blue-600" /> {s.name}</div>
-            <div className="text-slate-500 mt-1">{s.phone} {s.address ? `· ${s.address}` : ''}</div>
+          <div key={s.id} className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-4 text-xs hover:ring-blue-200 transition">
+            <div className="font-bold text-slate-900 flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <Truck className="w-3.5 h-3.5" />
+              </div>
+              <span>{s.name}</span>
+            </div>
+            <div className="text-slate-500 mt-2">{s.phone} {s.address ? `· ${s.address}` : ''}</div>
           </div>
         ))}
       </div>
 
       {/* Purchase Orders Table */}
-      <div className="bg-white rounded-xl border overflow-x-auto">
+      <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="bg-slate-50 border-b text-slate-600">
+            <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-semibold">
               <th className="py-2.5 px-3 text-start">{t(lang, 'PO #', 'رقم الطلب')}</th>
               <th className="py-2.5 px-3 text-start">{t(lang, 'Supplier', 'المورد')}</th>
               <th className="py-2.5 px-3 text-start">{t(lang, 'Supplier Inv #', 'فاتورة المورد')}</th>
@@ -168,8 +178,8 @@ export function PurchasingPage({ lang, branchId }: Props) {
       </div>
 
       {showSup && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={saveSupplier} className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={saveSupplier} className="bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 w-full max-w-md p-6 space-y-3 text-xs">
             <div className="flex justify-between items-center"><h3 className="font-bold text-sm">{t(lang, 'Add Supplier', 'إضافة مورد')}</h3><button type="button" onClick={() => setShowSup(false)}><X className="w-5 h-5" /></button></div>
             <input required placeholder={t(lang, 'Supplier Name', 'اسم المورد')} value={supName} onChange={(e) => setSupName(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
             <input placeholder={t(lang, 'Phone', 'الهاتف')} value={supPhone} onChange={(e) => setSupPhone(e.target.value)} className="w-full px-3 py-2 rounded-lg border" />
@@ -183,8 +193,8 @@ export function PurchasingPage({ lang, branchId }: Props) {
       )}
 
       {showPO && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <form onSubmit={savePO} className="bg-white rounded-xl shadow-xl w-full max-w-2xl p-5 space-y-3 text-xs">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={savePO} className="bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 w-full max-w-2xl p-6 space-y-3 text-xs">
             <div className="flex justify-between items-center"><h3 className="font-bold text-sm">{t(lang, 'New Purchase Order / Goods Receipt', 'أمر شراء / استلام بضاعة جديد')}</h3><button type="button" onClick={() => setShowPO(false)}><X className="w-5 h-5" /></button></div>
             <div className="grid grid-cols-2 gap-3">
               <div>

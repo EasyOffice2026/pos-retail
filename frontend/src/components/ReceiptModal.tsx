@@ -14,19 +14,19 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
   const [mode, setMode] = useState<'80mm' | 'a4'>('80mm');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden">
-        <div className="no-print flex items-center justify-between px-4 py-3 border-b bg-slate-50">
-          <div className="flex items-center gap-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 w-full max-w-3xl overflow-hidden">
+        <div className="no-print flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+          <div className="inline-flex p-1 rounded-xl bg-white ring-1 ring-slate-200">
             <button
               onClick={() => setMode('80mm')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === '80mm' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-700'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${mode === '80mm' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
             >
               {tr('printReceipt', lang)}
             </button>
             <button
               onClick={() => setMode('a4')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === 'a4' ? 'bg-slate-900 text-white' : 'bg-white border text-slate-700'}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${mode === 'a4' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
             >
               {tr('printA4', lang)}
             </button>
@@ -34,12 +34,12 @@ export function ReceiptModal({ sale, lang, onClose }: Props) {
           <div className="flex items-center gap-2">
             <button
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-sm hover:brightness-105 transition"
             >
               <Printer className="w-4 h-4" />
               {tr('print', lang)}
             </button>
-            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-600">
+            <button onClick={onClose} className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-600 transition">
               <X className="w-5 h-5" />
             </button>
           </div>

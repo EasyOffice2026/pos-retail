@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import get_current_user
@@ -356,6 +357,20 @@ def close_shift(
     return _serialize_shift(db, s)
 
 
+def _apply_sale_search(query, q: str | None):
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.outerjoin(Sale.customer).outerjoin(Sale.vehicle).filter(
+            or_(
+                Sale.invoice_no.ilike(pattern),
+                Customer.name.ilike(pattern),
+                Customer.phone.ilike(pattern),
+                Vehicle.plate_number.ilike(pattern),
+            )
+        )
+    return query
+
+
 @router.get("/sales")
 def list_sales(
     branch_id: int | None = Query(default=None),
@@ -382,15 +397,8 @@ def list_sales(
             query = query.filter(Sale.status == statuses[0])
         elif statuses:
             query = query.filter(Sale.status.in_(statuses))
+    query = _apply_sale_search(query, q)
     rows = query.order_by(Sale.created_at.desc()).limit(limit).all()
-    if q and q.strip():
-        needle = q.strip().lower()
-        rows = [
-            s for s in rows
-            if needle in s.invoice_no.lower()
-            or (s.customer and (needle in s.customer.name.lower() or needle in s.customer.phone.lower()))
-            or (s.vehicle and needle in s.vehicle.plate_number.lower())
-        ]
     return [_serialize_sale(s) for s in rows]
 
 
@@ -401,21 +409,11 @@ def sales_summary(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    query = db.query(Sale).options(
-        joinedload(Sale.customer),
-        joinedload(Sale.vehicle),
-    )
+    query = db.query(Sale)
     if branch_id:
         query = query.filter(Sale.branch_id == branch_id)
+    query = _apply_sale_search(query, q)
     rows = query.all()
-    if q and q.strip():
-        needle = q.strip().lower()
-        rows = [
-            s for s in rows
-            if needle in s.invoice_no.lower()
-            or (s.customer and (needle in s.customer.name.lower() or needle in s.customer.phone.lower()))
-            or (s.vehicle and needle in s.vehicle.plate_number.lower())
-        ]
     completed_volume = sum(s.total_fils for s in rows if s.status in ("completed", "partial_refund"))
     held_count = sum(1 for s in rows if s.status == "held")
     refunded_count = sum(1 for s in rows if s.status in ("refunded", "partial_refund"))

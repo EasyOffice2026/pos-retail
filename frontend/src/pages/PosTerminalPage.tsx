@@ -103,22 +103,26 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     loadAll().catch(() => {});
   }, [branchId]);
 
-  // Keyboard shortcut: F2 or '/' focuses barcode/search bar
+  // Keyboard shortcut: F2 or '/' focuses barcode/search bar when no modal is open
   useEffect(() => {
+    const anyModalOpen = showPay || showHeld || showShiftModal !== null || showQuickCust || receiptSale !== null;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'F2' || (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT')) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      } else if (e.key === 'Escape') {
+      if (e.key === 'Escape') {
         setShowHeld(false);
         setShowPay(false);
         setShowShiftModal(null);
         setShowQuickCust(false);
+        return;
+      }
+      if (anyModalOpen) return;
+      if (e.key === 'F2' || (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT')) {
+        e.preventDefault();
+        searchRef.current?.focus();
       }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [showPay, showHeld, showShiftModal, showQuickCust, receiptSale]);
 
   const selectedCustomer = customers.find((c) => c.id === customerId) ?? null;
 

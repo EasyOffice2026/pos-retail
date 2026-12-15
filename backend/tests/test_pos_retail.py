@@ -194,3 +194,66 @@ def test_full_garage_pos_purchasing_and_inventory_flow(client: TestClient):
     assert rep["services_sales_fils"] == 18000
     assert rep["total_purchases_fils"] == 80000
     assert rep["stock_valuation_fils"] > 0
+
+
+def test_automotive_taxonomy_and_bidirectional_fitment(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert r.status_code == 200
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    origin_codes = {o["code"]: o["id"] for o in tax["origins"]}
+    sys_codes = {s["code"]: s["id"] for s in tax["part_systems"]}
+    assert {"JP", "US", "DE", "KR", "CN"}.issubset(origin_codes.keys())
+    assert {"engine", "gear", "chassis", "interior", "exterior"}.issubset(sys_codes.keys())
+
+    toyota = next(m for m in tax["makes"] if m["name_en"] == "Toyota")
+    camry = next(md for md in tax["models"] if md["make_id"] == toyota["id"] and md["name_en"] == "Camry")
+    gmc = next(m for m in tax["makes"] if m["name_en"] == "GMC")
+    yukon = next(md for md in tax["models"] if md["make_id"] == gmc["id"] and md["name_en"] == "Yukon")
+
+    # 1. Origin -> System -> Make -> Year lookup (American -> Chassis -> GMC -> 2024)
+    us_chassis = client.get(
+        f"/api/catalog/items?item_type=part&origin_id={origin_codes['US']}&part_system_id={sys_codes['chassis']}&make_id={gmc['id']}&year=2024&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "CHS-ARM-GMC" for i in us_chassis)
+    assert all(i["sku"] != "FLT-OIL-TOY" for i in us_chassis)
+
+    # 2. Reverse order: Year -> Make -> Model -> System (2023 -> Toyota -> Camry -> Engine)
+    jp_engine = client.get(
+        f"/api/inventory/stock?year=2023&make_id={toyota['id']}&model_id={camry['id']}&part_system_id={sys_codes['engine']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in jp_engine)
+
+    # 3. Create a new part with OEM #, Grade, Shelf Bin, and multi-vehicle fitment, then lookup by OEM #
+    created = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ENG-ALT-2025",
+            "name_en": "Alternator 150A",
+            "name_ar": "دينمو شحن 150 أمبير",
+            "item_type": "part",
+            "part_system_id": sys_codes["engine"],
+            "oem_number": "27060-25010",
+            "part_grade": "oem",
+            "shelf_location": "H-02-1",
+            "cost_fils": 45000,
+            "price_fils": 68000,
+            "fitments": [
+                {"make_id": toyota["id"], "model_id": camry["id"], "year_from": 2022, "year_to": 2026},
+                {"make_id": gmc["id"], "model_id": yukon["id"], "year_from": 2024, "year_to": 2026},
+            ],
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()
+    assert len(body["fitments"]) == 2
+    assert body["oem_number"] == "27060-25010"
+    assert body["shelf_location"] == "H-02-1"
+
+    looked_up = client.get("/api/catalog/items/lookup?code=27060-25010", headers=headers)
+    assert looked_up.status_code == 200
+    assert looked_up.json()["sku"] == "ENG-ALT-2025"

@@ -8,10 +8,15 @@ from app.models import (
     Category,
     Customer,
     Item,
+    ItemFitment,
+    PartSystem,
     ServiceBundleItem,
     Supplier,
     User,
     Vehicle,
+    VehicleMake,
+    VehicleModel,
+    VehicleOrigin,
 )
 from app.stock_service import adjust_stock
 
@@ -282,5 +287,210 @@ def seed_demo_data(db: Session) -> None:
         Vehicle(customer_id=cust1.id, plate_number="KW-11-33410", make="Toyota", model="Camry", year=2021, last_odometer=78200),
         Vehicle(customer_id=cust2.id, plate_number="KW-19-50922", make="Nissan", model="Patrol", year=2022, last_odometer=51000),
     ])
+
+    db.commit()
+    seed_automotive_taxonomy(db, backfill_demo_parts=True)
+
+
+def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> None:
+    """Idempotently seed GCC automotive origins, makes, models, part systems, and optional demo fitments."""
+    # 1. Origins
+    origins_spec = [
+        ("JP", "Japanese", "ياباني", 1),
+        ("US", "American", "أمريكي", 2),
+        ("DE", "German", "ألماني", 3),
+        ("KR", "Korean", "كوري", 4),
+        ("CN", "Chinese", "صيني", 5),
+        ("EU", "European", "أوروبي", 6),
+    ]
+    origin_map: dict[str, VehicleOrigin] = {o.code: o for o in db.query(VehicleOrigin).all()}
+    for code, en, ar, order in origins_spec:
+        if code not in origin_map:
+            o = VehicleOrigin(code=code, name_en=en, name_ar=ar, sort_order=order)
+            db.add(o)
+            db.flush()
+            origin_map[code] = o
+
+    # 2. Makes & Models
+    makes_spec: list[tuple[str, str, str, list[tuple[str, str]]]] = [
+        ("JP", "Toyota", "تويوتا", [("Camry", "كامري"), ("Land Cruiser", "لاندكروزر"), ("Prado", "برادو"), ("Hilux", "هايلكس"), ("Corolla", "كورولا")]),
+        ("JP", "Lexus", "لكزس", [("ES350", "ES350"), ("LX600", "LX600")]),
+        ("JP", "Nissan", "نيسان", [("Patrol", "باترول"), ("Altima", "ألتيما"), ("Sunny", "صني")]),
+        ("JP", "Honda", "هوندا", [("Accord", "أكورد"), ("CR-V", "CR-V")]),
+        ("JP", "Mitsubishi", "ميتسوبيشي", [("Pajero", "باجيرو"), ("L200", "L200")]),
+        ("US", "GMC", "جي إم سي", [("Yukon", "يوكن"), ("Sierra", "سييرا")]),
+        ("US", "Chevrolet", "شيفروليه", [("Tahoe", "تاهو"), ("Silverado", "سلفرادو"), ("Malibu", "ماليبو")]),
+        ("US", "Ford", "فورد", [("Expedition", "إكسبيديشن"), ("F-150", "F-150"), ("Explorer", "إكسبلورر")]),
+        ("US", "Dodge", "دودج", [("Charger", "تشارجر"), ("Durango", "دورانجو")]),
+        ("DE", "Mercedes-Benz", "مرسيدس بنز", [("C-Class", "الفئة C"), ("E-Class", "الفئة E"), ("G-Class", "الفئة G"), ("S-Class", "الفئة S")]),
+        ("DE", "BMW", "بي إم دبليو", [("3 Series", "الفئة الثالثة"), ("5 Series", "الفئة الخامسة"), ("X5", "X5")]),
+        ("DE", "Audi", "أودي", [("Q7", "Q7"), ("A6", "A6")]),
+        ("KR", "Hyundai", "هيونداي", [("Sonata", "سوناتا"), ("Elantra", "إلنترا"), ("Tucson", "توسان")]),
+        ("KR", "Kia", "كيا", [("K5", "K5"), ("Sorento", "سورينتو"), ("Sportage", "سبورتاج")]),
+        ("CN", "Geely", "جيلي", [("Coolray", "كولراي"), ("Monjaro", "مونجارو")]),
+        ("CN", "Changan", "شانجان", [("CS75 Plus", "CS75 بلس"), ("UNI-K", "يوني-كيه")]),
+        ("CN", "MG", "إم جي", [("RX5", "RX5"), ("ZS", "ZS")]),
+        ("CN", "Haval", "هافال", [("H6", "H6")]),
+        ("EU", "Land Rover", "لاند روفر", [("Range Rover", "رينج روفر"), ("Defender", "ديفندر")]),
+    ]
+    make_map: dict[str, VehicleMake] = {m.name_en: m for m in db.query(VehicleMake).all()}
+    model_map: dict[tuple[str, str], VehicleModel] = {}
+    for m in db.query(VehicleModel).all():
+        mk = db.query(VehicleMake).filter(VehicleMake.id == m.make_id).first()
+        if mk:
+            model_map[(mk.name_en, m.name_en)] = m
+
+    for idx, (ocode, mk_en, mk_ar, models) in enumerate(makes_spec, start=1):
+        mk = make_map.get(mk_en)
+        if not mk:
+            mk = VehicleMake(origin_id=origin_map[ocode].id, name_en=mk_en, name_ar=mk_ar, sort_order=idx)
+            db.add(mk)
+            db.flush()
+            make_map[mk_en] = mk
+        for md_en, md_ar in models:
+            if (mk_en, md_en) not in model_map:
+                md = VehicleModel(make_id=mk.id, name_en=md_en, name_ar=md_ar)
+                db.add(md)
+                db.flush()
+                model_map[(mk_en, md_en)] = md
+
+    # 3. Part Systems
+    systems_spec = [
+        ("engine", "Engine", "المحرك", 1),
+        ("gear", "Gear & Transmission", "القير وناقل الحركة", 2),
+        ("chassis", "Chassis & Suspension", "الشاصي والتعليق", 3),
+        ("brakes", "Brakes", "الفرامل", 4),
+        ("electrical", "Electrical & AC", "الكهرباء والتكييف", 5),
+        ("interior", "Interior", "الداخلية", 6),
+        ("exterior", "Exterior & Body", "الخارجية والبودي", 7),
+        ("fluids", "Fluids & Filters", "الزيوت والفلاتر", 8),
+    ]
+    sys_map: dict[str, PartSystem] = {s.code: s for s in db.query(PartSystem).all()}
+    for code, en, ar, order in systems_spec:
+        if code not in sys_map:
+            ps = PartSystem(code=code, name_en=en, name_ar=ar, sort_order=order)
+            db.add(ps)
+            db.flush()
+            sys_map[code] = ps
+
+    db.commit()
+
+    if not backfill_demo_parts or db.query(ItemFitment).count() > 0:
+        return
+
+    # 4. Backfill existing demo items with part systems, OEM #, grade, shelf bin, and fitments
+    def add_fit(item: Item, mk_name: str, md_name: str | None, y_from: int, y_to: int, notes: str = "") -> None:
+        mk = make_map.get(mk_name)
+        if not mk:
+            return
+        md = model_map.get((mk_name, md_name)) if md_name else None
+        db.add(
+            ItemFitment(
+                item_id=item.id,
+                origin_id=mk.origin_id,
+                make_id=mk.id,
+                model_id=md.id if md else None,
+                year_from=y_from,
+                year_to=y_to,
+                notes=notes,
+            )
+        )
+
+    existing_meta = {
+        "OIL-5W30-4L": ("fluids", "M1-5W30-4L", "universal", "A-01-1", True, []),
+        "OIL-5W40-4L": ("fluids", "CE-5W40-4L", "universal", "A-01-2", True, []),
+        "FLD-COOL-4L": ("fluids", "08889-80072", "oem", "A-01-3", False, [("Toyota", None, 2015, 2026), ("Lexus", None, 2015, 2026)]),
+        "FLT-OIL-TOY": ("engine", "90915-YZZD2", "oem", "A-02-1", False, [("Toyota", "Camry", 2018, 2026), ("Toyota", "Land Cruiser", 2016, 2026), ("Lexus", "ES350", 2019, 2026)]),
+        "FLT-AIR-TOY": ("engine", "17801-25020", "oem", "A-02-2", False, [("Toyota", "Camry", 2018, 2025), ("Toyota", "Land Cruiser", 2020, 2026)]),
+        "FLT-AC-UNI": ("electrical", "87139-YZZ20", "aftermarket", "A-02-4", True, []),
+        "BRK-PAD-FRT": ("brakes", "04465-33480", "oem", "B-01-1", False, [("Toyota", "Camry", 2018, 2026), ("Lexus", "ES350", 2019, 2026)]),
+        "BRK-PAD-RER": ("brakes", "04466-60160", "aftermarket", "B-01-2", False, [("Toyota", "Land Cruiser", 2018, 2026), ("Nissan", "Patrol", 2019, 2026)]),
+        "BAT-70AH": ("electrical", "ACD-70AH-MF", "universal", "C-01-1", True, []),
+        "SPK-IRID-4": ("engine", "90919-01275", "oem", "A-03-1", False, [("Toyota", "Camry", 2018, 2026), ("Honda", "Accord", 2018, 2025), ("Nissan", "Altima", 2019, 2025)]),
+    }
+    for sku, (sys_code, oem, grade, bin_loc, is_uni, fits) in existing_meta.items():
+        it = db.query(Item).filter(Item.sku == sku).first()
+        if not it:
+            continue
+        it.part_system_id = sys_map[sys_code].id
+        it.oem_number = oem
+        it.part_grade = grade
+        it.shelf_location = bin_loc
+        it.is_universal = is_uni
+        for mk_name, md_name, yf, yt in fits:
+            add_fit(it, mk_name, md_name, yf, yt)
+
+    # 5. Add multi-origin demo parts (American, German, Korean, Chinese, Japanese body/gear/chassis)
+    branches = db.query(Branch).all()
+    admin = db.query(User).filter(User.role == "admin").first()
+    cat_brk = db.query(Category).filter(Category.item_type == "part").first()
+    extra_parts = [
+        (
+            "CHS-ARM-GMC", "629100000501",
+            "Front Lower Control Arm - Yukon / Tahoe", "مقص سفلي أمامي - يوكن / تاهو",
+            "chassis", "84628487", "oem", "D-01-2", "ACDelco GM", "Front Left/Right", "pcs", 32000, 48000, 3, 6, 3,
+            [("GMC", "Yukon", 2021, 2026), ("Chevrolet", "Tahoe", 2021, 2026), ("GMC", "Sierra", 2020, 2026)],
+        ),
+        (
+            "GER-KIT-MBZ", "629100000502",
+            "9G-Tronic Transmission Filter & Pan Kit", "طقم فلتر وكارتير قير 9G-Tronic مرسيدس",
+            "gear", "A7252703707", "oem", "E-02-1", "Mercedes Genuine", "9-Speed Auto", "set", 42000, 64000, 2, 5, 2,
+            [("Mercedes-Benz", "C-Class", 2020, 2026), ("Mercedes-Benz", "E-Class", 2020, 2026), ("Mercedes-Benz", "G-Class", 2021, 2026)],
+        ),
+        (
+            "EXT-GRL-GLY", "629100000503",
+            "Front Bumper Grille - Geely Coolray", "شبك صدام أمامي - جيلي كولراي",
+            "exterior", "6010018200", "oem", "F-03-4", "Geely Genuine", "Gloss Black", "pcs", 19000, 29500, 2, 4, 2,
+            [("Geely", "Coolray", 2022, 2026)],
+        ),
+        (
+            "ELC-CMP-HYN", "629100000504",
+            "AC Compressor Assembly - Sonata / K5", "كمبروسر مكيف - سوناتا / كيا K5",
+            "electrical", "97701-L1100", "oem", "C-04-2", "Doowon OEM", "R134a / R1234yf", "pcs", 68000, 95000, 2, 4, 2,
+            [("Hyundai", "Sonata", 2020, 2026), ("Kia", "K5", 2021, 2026)],
+        ),
+        (
+            "INT-SWC-FRD", "629100000505",
+            "Master Power Window Switch - F-150 / Expedition", "مفتاح زجاج رئيسي - فورد F-150 / إكسبيديشن",
+            "interior", "ML3Z-14529-AA", "oem", "G-01-3", "Motorcraft", "Driver Door", "pcs", 12500, 21000, 3, 7, 3,
+            [("Ford", "F-150", 2021, 2026), ("Ford", "Expedition", 2022, 2026)],
+        ),
+        (
+            "EXT-HDL-TLC", "629100000506",
+            "LED Headlight Assembly (RH) - Land Cruiser 300", "شمعة أمامية LED يمين - لاندكروزر 300",
+            "exterior", "81145-60P90", "oem", "F-01-1", "Koito Toyota", "Right Side LED", "pcs", 115000, 155000, 2, 3, 1,
+            [("Toyota", "Land Cruiser", 2022, 2026)],
+        ),
+    ]
+    for sku, bc, en, ar, sys_code, oem, grade, bin_loc, brand, var, unit, cost, price, thresh, q1, q2, fits in extra_parts:
+        if db.query(Item).filter(Item.sku == sku).first():
+            continue
+        it = Item(
+            sku=sku,
+            barcode=bc,
+            name_en=en,
+            name_ar=ar,
+            item_type="part",
+            category_id=cat_brk.id if cat_brk else None,
+            part_system_id=sys_map[sys_code].id,
+            brand=brand,
+            variant=var,
+            oem_number=oem,
+            part_grade=grade,
+            shelf_location=bin_loc,
+            is_universal=False,
+            unit=unit,
+            cost_fils=cost,
+            price_fils=price,
+            low_stock_threshold=thresh,
+        )
+        db.add(it)
+        db.flush()
+        for mk_name, md_name, yf, yt in fits:
+            add_fit(it, mk_name, md_name, yf, yt)
+        if branches:
+            adjust_stock(db, branch_id=branches[0].id, item=it, qty_delta=q1, movement_type="purchase_in", unit_cost_fils=cost, notes="Opening stock", user_id=admin.id if admin else None)
+            if len(branches) > 1:
+                adjust_stock(db, branch_id=branches[1].id, item=it, qty_delta=q2, movement_type="purchase_in", unit_cost_fils=cost, notes="Opening stock", user_id=admin.id if admin else None)
 
     db.commit()

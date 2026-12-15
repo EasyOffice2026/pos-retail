@@ -15,6 +15,7 @@ from app.models import (
     StockTransferLine,
     User,
 )
+from app.routers.catalog_routes import _item_load_options, _serialize_fitment, item_matches_fitment_filters
 from app.stock_service import adjust_stock, get_or_create_stock
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
@@ -65,11 +66,52 @@ class StockCountIn(BaseModel):
 def list_stock(
     branch_id: int | None = Query(default=None),
     low_only: bool = Query(default=False),
+    origin_id: int | None = Query(default=None),
+    part_system_id: int | None = Query(default=None),
+    make_id: int | None = Query(default=None),
+    model_id: int | None = Query(default=None),
+    year: int | None = Query(default=None),
+    part_grade: str | None = Query(default=None),
+    include_universal: bool = Query(default=True),
+    q: str | None = Query(default=None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     bid = branch_id or user.branch_id
-    parts = db.query(Item).options(joinedload(Item.category)).filter(Item.item_type == "part", Item.is_active.is_(True)).order_by(Item.name_en).all()
+    parts = (
+        db.query(Item)
+        .options(*_item_load_options())
+        .filter(Item.item_type == "part", Item.is_active.is_(True))
+        .order_by(Item.name_en)
+        .all()
+    )
+    parts = [
+        p
+        for p in parts
+        if item_matches_fitment_filters(
+            p,
+            origin_id=origin_id,
+            part_system_id=part_system_id,
+            make_id=make_id,
+            model_id=model_id,
+            year=year,
+            part_grade=part_grade,
+            include_universal=include_universal,
+        )
+    ]
+    if q and q.strip():
+        needle = q.strip().lower()
+        parts = [
+            p
+            for p in parts
+            if needle in p.sku.lower()
+            or (p.barcode and needle in p.barcode.lower())
+            or needle in p.name_en.lower()
+            or needle in p.name_ar.lower()
+            or needle in (p.brand or "").lower()
+            or needle in (p.oem_number or "").lower()
+            or needle in (p.shelf_location or "").lower()
+        ]
     stock_map: dict[int, float] = {}
     if bid:
         for bs in db.query(BranchStock).filter(BranchStock.branch_id == bid).all():
@@ -93,6 +135,14 @@ def list_stock(
                 "name_ar": p.name_ar,
                 "category_name_en": p.category.name_en if p.category else "",
                 "category_name_ar": p.category.name_ar if p.category else "",
+                "part_system_id": p.part_system_id,
+                "part_system_name_en": p.part_system.name_en if p.part_system else "",
+                "part_system_name_ar": p.part_system.name_ar if p.part_system else "",
+                "oem_number": p.oem_number or "",
+                "part_grade": p.part_grade or "oem",
+                "shelf_location": p.shelf_location or "",
+                "is_universal": bool(p.is_universal),
+                "fitments": [_serialize_fitment(f) for f in p.fitments],
                 "brand": p.brand,
                 "variant": p.variant,
                 "unit": p.unit,

@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from sqlalchemy import text
+
 from app.config import DEMO_SEED
 from app.database import Base, SessionLocal, engine
 from app.routers import (
@@ -17,18 +19,37 @@ from app.routers import (
     purchasing_routes,
     report_routes,
 )
-from app.seed import bootstrap_admin_from_env, seed_demo_data
+from app.seed import bootstrap_admin_from_env, seed_automotive_taxonomy, seed_demo_data
+
+
+def _ensure_item_taxonomy_columns() -> None:
+    """Idempotent SQLite migration for existing persistent databases."""
+    with engine.begin() as conn:
+        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(items)")).fetchall()}
+        additions = [
+            ("part_system_id", "INTEGER REFERENCES part_systems(id)"),
+            ("oem_number", "VARCHAR(80) DEFAULT ''"),
+            ("part_grade", "VARCHAR(24) DEFAULT 'oem'"),
+            ("shelf_location", "VARCHAR(64) DEFAULT ''"),
+            ("is_universal", "BOOLEAN DEFAULT 0 NOT NULL"),
+        ]
+        for col_name, col_def in additions:
+            if col_name not in cols:
+                conn.execute(text(f"ALTER TABLE items ADD COLUMN {col_name} {col_def}"))
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_item_taxonomy_columns()
     db = SessionLocal()
     try:
         if DEMO_SEED:
             seed_demo_data(db)
+            seed_automotive_taxonomy(db, backfill_demo_parts=True)
         else:
             bootstrap_admin_from_env(db)
+            seed_automotive_taxonomy(db, backfill_demo_parts=False)
     finally:
         db.close()
     yield

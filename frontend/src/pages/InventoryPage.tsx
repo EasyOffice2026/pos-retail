@@ -2,13 +2,27 @@ import { FormEvent, useEffect, useState } from 'react';
 import { ArrowLeftRight, ClipboardCheck, Sliders } from 'lucide-react';
 import { api, formatKwd } from '../lib/api';
 import { t, tr, trMovement, trUnit } from '../lib/i18n';
-import { Branch, Lang } from '../types';
+import { Branch, ItemFitment, Lang, TaxonomyData } from '../types';
+import {
+  EMPTY_FITMENT_FILTER,
+  FitmentFilterBar,
+  FitmentFilterState,
+  formatFitmentBadge,
+} from '../components/FitmentFilterBar';
 
 interface StockRow {
   item_id: number;
   sku: string;
   name_en: string;
   name_ar: string;
+  part_system_id: number | null;
+  part_system_name_en: string;
+  part_system_name_ar: string;
+  oem_number: string;
+  part_grade: string;
+  shelf_location: string;
+  is_universal: boolean;
+  fitments: ItemFitment[];
   brand: string;
   variant: string;
   unit: string;
@@ -42,6 +56,8 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
   const [tab, setTab] = useState<'stock' | 'movements' | 'adjust' | 'count' | 'transfer'>('stock');
   const [stock, setStock] = useState<StockRow[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
+  const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
+  const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
   const [lowOnly, setLowOnly] = useState(false);
 
   // Adjust form
@@ -65,17 +81,26 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
     const qs = new URLSearchParams();
     if (branchId) qs.set('branch_id', String(branchId));
     if (lowOnly) qs.set('low_only', 'true');
-    const [st, mv] = await Promise.all([
+    if (fitFilter.originId) qs.set('origin_id', String(fitFilter.originId));
+    if (fitFilter.partSystemId) qs.set('part_system_id', String(fitFilter.partSystemId));
+    if (fitFilter.makeId) qs.set('make_id', String(fitFilter.makeId));
+    if (fitFilter.modelId) qs.set('model_id', String(fitFilter.modelId));
+    if (fitFilter.year) qs.set('year', String(fitFilter.year));
+    if (fitFilter.partGrade) qs.set('part_grade', fitFilter.partGrade);
+    qs.set('include_universal', String(fitFilter.includeUniversal));
+    const [st, mv, tax] = await Promise.all([
       api<StockRow[]>(`/api/inventory/stock?${qs}`),
       api<MovementRow[]>(`/api/inventory/movements${branchId ? `?branch_id=${branchId}` : ''}`),
+      taxonomy ? Promise.resolve(taxonomy) : api<TaxonomyData>('/api/catalog/taxonomy'),
     ]);
     setStock(st);
     setMovements(mv);
+    if (!taxonomy) setTaxonomy(tax);
   }
 
   useEffect(() => {
     load().catch(() => {});
-  }, [branchId, lowOnly]);
+  }, [branchId, lowOnly, fitFilter]);
 
   async function submitAdjust(e: FormEvent) {
     e.preventDefault();
@@ -171,6 +196,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
 
       {tab === 'stock' && (
         <div className="space-y-3">
+          <FitmentFilterBar lang={lang} taxonomy={taxonomy} value={fitFilter} onChange={setFitFilter} showGrade />
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
             <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
             {t(lang, 'Show Low Stock Only', 'عرض الأصناف المنخفضة فقط')}
@@ -179,8 +205,9 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-semibold">
-                  <th className="py-2.5 px-3 text-start">{t(lang, 'SKU', 'الرمز')}</th>
-                  <th className="py-2.5 px-3 text-start">{t(lang, 'Part', 'القطعة')}</th>
+                  <th className="py-2.5 px-3 text-start">{t(lang, 'SKU / OEM #', 'الرمز / الوكالة')}</th>
+                  <th className="py-2.5 px-3 text-start">{t(lang, 'Part & System', 'القطعة والقسم')}</th>
+                  <th className="py-2.5 px-3 text-start">{t(lang, 'Fitment / Bin', 'التوافق / الرف')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'On Hand', 'المتوفر')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'Threshold', 'حد التنبيه')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'Avg Cost', 'متوسط التكلفة')}</th>
@@ -188,23 +215,61 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {stock.map((r) => (
-                  <tr key={r.item_id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-mono font-semibold">{r.sku}</td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-medium text-slate-900">{lang === 'ar' ? r.name_ar : r.name_en}</div>
-                      <div className="text-slate-400">{r.brand} {r.variant}</div>
+                {stock.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-slate-400">
+                      {t(lang, 'No matching parts in stock.', 'لا توجد قطع مطابقة في المخزون.')}
                     </td>
-                    <td className="py-2.5 px-3 text-end">
-                      <span className={`px-2 py-0.5 rounded-full font-bold ${r.is_low_stock ? 'bg-red-100 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
-                        {r.qty} {trUnit(r.unit, lang)}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-end text-slate-500">{r.low_stock_threshold}</td>
-                    <td className="py-2.5 px-3 text-end font-mono">{formatKwd(r.cost_fils)}</td>
-                    <td className="py-2.5 px-3 text-end font-mono font-semibold">{formatKwd(r.valuation_fils)}</td>
                   </tr>
-                ))}
+                ) : (
+                  stock.map((r) => (
+                    <tr key={r.item_id} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-mono">
+                        <div className="font-semibold text-slate-900">{r.sku}</div>
+                        {r.oem_number && <div className="text-[10px] text-blue-700">{r.oem_number}</div>}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-medium text-slate-900">{lang === 'ar' ? r.name_ar : r.name_en}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          {r.part_system_name_en && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                              {lang === 'ar' ? r.part_system_name_ar : r.part_system_name_en}
+                            </span>
+                          )}
+                          <span className="text-slate-400">{r.brand} {r.variant}</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-wrap items-center gap-1 max-w-xs">
+                          {r.shelf_location && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-mono text-[10px] font-bold">
+                              {r.shelf_location}
+                            </span>
+                          )}
+                          {r.is_universal ? (
+                            <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-semibold">
+                              {t(lang, 'Universal', 'عام')}
+                            </span>
+                          ) : (
+                            r.fitments.slice(0, 2).map((f, idx) => (
+                              <span key={f.id ?? idx} className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                                {formatFitmentBadge(f, lang)}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-end">
+                        <span className={`px-2 py-0.5 rounded-full font-bold ${r.is_low_stock ? 'bg-red-100 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                          {r.qty} {trUnit(r.unit, lang)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-end text-slate-500">{r.low_stock_threshold}</td>
+                      <td className="py-2.5 px-3 text-end font-mono">{formatKwd(r.cost_fils)}</td>
+                      <td className="py-2.5 px-3 text-end font-mono font-semibold">{formatKwd(r.valuation_fils)}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

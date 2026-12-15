@@ -21,8 +21,15 @@ import {
 } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trUnit } from '../lib/i18n';
-import { CatalogItem, Category, Customer, Lang, Sale, Shift } from '../types';
+import { CatalogItem, Category, Customer, Lang, Sale, Shift, TaxonomyData } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
+import {
+  EMPTY_FITMENT_FILTER,
+  FitmentFilterBar,
+  FitmentFilterState,
+  formatFitmentBadge,
+  matchesFitmentFilter,
+} from '../components/FitmentFilterBar';
 
 interface CartLine {
   item: CatalogItem;
@@ -44,6 +51,8 @@ interface Props {
 export function PosTerminalPage({ lang, branchId }: Props) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
+  const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [heldJobs, setHeldJobs] = useState<Sale[]>([]);
   const [shift, setShift] = useState<Shift | null>(null);
@@ -85,15 +94,17 @@ export function PosTerminalPage({ lang, branchId }: Props) {
 
   async function loadAll() {
     const bq = branchId ? `?branch_id=${branchId}` : '';
-    const [it, cats, custs, held, curShift] = await Promise.all([
+    const [it, cats, tax, custs, held, curShift] = await Promise.all([
       api<CatalogItem[]>(`/api/catalog/items${bq}`),
       api<Category[]>('/api/catalog/categories'),
+      api<TaxonomyData>('/api/catalog/taxonomy'),
       api<Customer[]>('/api/customers'),
       api<Sale[]>(`/api/pos/sales?status=held${branchId ? `&branch_id=${branchId}` : ''}`),
       api<Shift | null>(`/api/pos/shifts/current${bq}`),
     ]);
     setItems(it);
     setCategories(cats);
+    setTaxonomy(tax);
     setCustomers(custs);
     setHeldJobs(held);
     setShift(curShift);
@@ -153,7 +164,10 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     const q = search.trim();
     if (!q) return;
     const exact = items.find(
-      (i) => i.barcode?.toLowerCase() === q.toLowerCase() || i.sku.toLowerCase() === q.toLowerCase()
+      (i) =>
+        i.barcode?.toLowerCase() === q.toLowerCase() ||
+        i.sku.toLowerCase() === q.toLowerCase() ||
+        (i.oem_number && i.oem_number.toLowerCase() === q.toLowerCase())
     );
     if (exact) {
       addItemToCart(exact);
@@ -202,6 +216,15 @@ export function PosTerminalPage({ lang, branchId }: Props) {
         category_id: null,
         category_name_en: null,
         category_name_ar: null,
+        part_system_id: null,
+        part_system_code: null,
+        part_system_name_en: null,
+        part_system_name_ar: null,
+        oem_number: '',
+        part_grade: 'oem',
+        shelf_location: '',
+        is_universal: false,
+        fitments: [],
         brand: '',
         variant: '',
         unit: 'pcs',
@@ -346,14 +369,51 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     }
   }
 
+  const selectedVehicle = selectedCustomer?.vehicles.find((v) => v.id === vehicleId) ?? null;
+
+  function applyVehicleToFitment() {
+    if (!selectedVehicle || !taxonomy) return;
+    const mk = taxonomy.makes.find(
+      (m) =>
+        m.name_en.toLowerCase() === selectedVehicle.make.trim().toLowerCase() ||
+        m.name_ar === selectedVehicle.make.trim()
+    );
+    const md = mk
+      ? taxonomy.models.find(
+          (m) =>
+            m.make_id === mk.id &&
+            (m.name_en.toLowerCase() === selectedVehicle.model.trim().toLowerCase() ||
+              m.name_ar === selectedVehicle.model.trim())
+        )
+      : undefined;
+    setFitFilter({
+      ...EMPTY_FITMENT_FILTER,
+      originId: mk ? mk.origin_id : null,
+      makeId: mk ? mk.id : null,
+      modelId: md ? md.id : null,
+      year: selectedVehicle.year ?? null,
+      includeUniversal: true,
+    });
+    flash(
+      t(
+        lang,
+        `Filtered parts for ${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''}`,
+        `تمت تصفية القطع لمركبة ${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''}`
+      )
+    );
+  }
+
   const filteredItems = items.filter((it) => {
     if (typeFilter !== 'all' && it.item_type !== typeFilter) return false;
     if (catFilter && it.category_id !== catFilter) return false;
+    if (!matchesFitmentFilter(it, fitFilter)) return false;
     if (search.trim()) {
       const n = search.trim().toLowerCase();
       return (
         it.sku.toLowerCase().includes(n) ||
         (it.barcode ?? '').toLowerCase().includes(n) ||
+        (it.oem_number ?? '').toLowerCase().includes(n) ||
+        (it.shelf_location ?? '').toLowerCase().includes(n) ||
         it.name_en.toLowerCase().includes(n) ||
         it.name_ar.toLowerCase().includes(n) ||
         it.brand.toLowerCase().includes(n) ||
@@ -496,6 +556,17 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               ))}
           </div>
 
+          {/* Bidirectional Automotive Fitment Filter Bar */}
+          {typeFilter !== 'service' && (
+            <FitmentFilterBar
+              lang={lang}
+              taxonomy={taxonomy}
+              value={fitFilter}
+              onChange={setFitFilter}
+              compact
+            />
+          )}
+
           {/* Item Tiles Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[67vh] overflow-y-auto pe-1 pb-1">
             {filteredItems.length === 0 ? (
@@ -566,8 +637,28 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                         {lang === 'ar' ? it.name_ar : it.name_en}
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono truncate mt-1">
-                        {it.sku} {it.variant ? `· ${it.variant}` : ''}
+                        {it.sku} {it.oem_number ? `· ${it.oem_number}` : it.variant ? `· ${it.variant}` : ''}
                       </div>
+                      {it.item_type === 'part' && (it.part_system_name_en || it.shelf_location || it.fitments.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          {it.part_system_name_en && (
+                            <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {lang === 'ar' ? it.part_system_name_ar : it.part_system_name_en}
+                            </span>
+                          )}
+                          {it.shelf_location && (
+                            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
+                              {it.shelf_location}
+                            </span>
+                          )}
+                          {it.fitments.length > 0 && (
+                            <span className="text-[9px] font-medium text-blue-700 truncate max-w-full">
+                              {formatFitmentBadge(it.fitments[0], lang)}
+                              {it.fitments.length > 1 ? ` +${it.fitments.length - 1}` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
                       <span className="text-sm font-extrabold text-slate-900 tabular-nums">
@@ -661,6 +752,22 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                   onChange={(e) => setOdometer(e.target.value)}
                   className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs tabular-nums"
                 />
+                {selectedVehicle && (
+                  <button
+                    type="button"
+                    onClick={applyVehicleToFitment}
+                    className="col-span-2 py-1.5 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 ring-1 ring-blue-200/80 text-[11px] font-semibold transition flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {t(
+                        lang,
+                        `Filter Compatible Parts (${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''})`,
+                        `تصفية القطع المتوافقة (${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''})`
+                      )}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 

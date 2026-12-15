@@ -38,6 +38,58 @@ export interface BundlePart {
   qty: number;
 }
 
+export interface VehicleOrigin {
+  id: number;
+  code: string;
+  name_en: string;
+  name_ar: string;
+}
+
+export interface VehicleMake {
+  id: number;
+  origin_id: number;
+  name_en: string;
+  name_ar: string;
+}
+
+export interface VehicleModel {
+  id: number;
+  make_id: number;
+  name_en: string;
+  name_ar: string;
+}
+
+export interface PartSystem {
+  id: number;
+  code: string;
+  name_en: string;
+  name_ar: string;
+}
+
+export interface TaxonomyData {
+  origins: VehicleOrigin[];
+  makes: VehicleMake[];
+  models: VehicleModel[];
+  part_systems: PartSystem[];
+  years: number[];
+}
+
+export interface ItemFitment {
+  id?: number;
+  origin_id: number | null;
+  origin_name_en?: string | null;
+  origin_name_ar?: string | null;
+  make_id: number | null;
+  make_name_en?: string | null;
+  make_name_ar?: string | null;
+  model_id: number | null;
+  model_name_en?: string | null;
+  model_name_ar?: string | null;
+  year_from: number | null;
+  year_to: number | null;
+  notes?: string;
+}
+
 export interface CatalogItem {
   id: number;
   sku: string;
@@ -48,8 +100,16 @@ export interface CatalogItem {
   category_id: number | null;
   category_name_en: string | null;
   category_name_ar: string | null;
+  part_system_id: number | null;
+  part_system_code: string | null;
+  part_system_name_en: string | null;
+  part_system_name_ar: string | null;
   brand: string;
   variant: string;
+  oem_number: string;
+  part_grade: string;
+  shelf_location: string;
+  is_universal: boolean;
   unit: string;
   cost_fils: number;
   price_fils: number;
@@ -57,6 +117,7 @@ export interface CatalogItem {
   is_active: boolean;
   stock_qty: number | null;
   is_low_stock: boolean;
+  fitments: ItemFitment[];
   bundle_parts: BundlePart[];
 }
 

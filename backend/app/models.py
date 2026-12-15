@@ -59,6 +59,56 @@ class Category(Base):
     is_active = Column(Boolean, default=True, nullable=False)
 
 
+class VehicleOrigin(Base):
+    __tablename__ = "vehicle_origins"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(16), unique=True, nullable=False, index=True)
+    name_en = Column(String(80), nullable=False)
+    name_ar = Column(String(80), nullable=False)
+    sort_order = Column(Integer, default=0)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    makes = relationship("VehicleMake", back_populates="origin")
+
+
+class VehicleMake(Base):
+    __tablename__ = "vehicle_makes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    origin_id = Column(Integer, ForeignKey("vehicle_origins.id"), nullable=False, index=True)
+    name_en = Column(String(80), nullable=False)
+    name_ar = Column(String(80), nullable=False)
+    sort_order = Column(Integer, default=0)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    origin = relationship("VehicleOrigin", back_populates="makes")
+    models = relationship("VehicleModel", back_populates="make")
+
+
+class VehicleModel(Base):
+    __tablename__ = "vehicle_models"
+
+    id = Column(Integer, primary_key=True, index=True)
+    make_id = Column(Integer, ForeignKey("vehicle_makes.id"), nullable=False, index=True)
+    name_en = Column(String(80), nullable=False)
+    name_ar = Column(String(80), nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    make = relationship("VehicleMake", back_populates="models")
+
+
+class PartSystem(Base):
+    __tablename__ = "part_systems"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(32), unique=True, nullable=False, index=True)
+    name_en = Column(String(80), nullable=False)
+    name_ar = Column(String(80), nullable=False)
+    sort_order = Column(Integer, default=0)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+
 class Item(Base):
     __tablename__ = "items"
 
@@ -69,8 +119,13 @@ class Item(Base):
     name_ar = Column(String(160), nullable=False)
     item_type = Column(String(16), nullable=False, default="part")  # part | service
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
+    part_system_id = Column(Integer, ForeignKey("part_systems.id"), nullable=True, index=True)
     brand = Column(String(80), default="")
     variant = Column(String(120), default="")  # e.g. "5W-30 4L", "Front - Toyota Camry"
+    oem_number = Column(String(80), default="", index=True)
+    part_grade = Column(String(24), default="oem")  # oem | aftermarket | used | universal
+    shelf_location = Column(String(64), default="")
+    is_universal = Column(Boolean, default=False, nullable=False)
     unit = Column(String(24), default="pcs")  # pcs, ltr, set, job, hr
     cost_fils = Column(Integer, default=0, nullable=False)
     price_fils = Column(Integer, default=0, nullable=False)
@@ -79,12 +134,32 @@ class Item(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     category = relationship("Category")
+    part_system = relationship("PartSystem")
+    fitments = relationship("ItemFitment", back_populates="item", cascade="all, delete-orphan")
     bundle_parts = relationship(
         "ServiceBundleItem",
         foreign_keys="ServiceBundleItem.service_item_id",
         back_populates="service_item",
         cascade="all, delete-orphan",
     )
+
+
+class ItemFitment(Base):
+    __tablename__ = "item_fitments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    item_id = Column(Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True)
+    origin_id = Column(Integer, ForeignKey("vehicle_origins.id"), nullable=True, index=True)
+    make_id = Column(Integer, ForeignKey("vehicle_makes.id"), nullable=True, index=True)
+    model_id = Column(Integer, ForeignKey("vehicle_models.id"), nullable=True, index=True)
+    year_from = Column(Integer, nullable=True, index=True)
+    year_to = Column(Integer, nullable=True, index=True)
+    notes = Column(String(120), default="")
+
+    item = relationship("Item", back_populates="fitments")
+    origin = relationship("VehicleOrigin")
+    make = relationship("VehicleMake")
+    model = relationship("VehicleModel")
 
 
 class ServiceBundleItem(Base):

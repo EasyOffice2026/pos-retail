@@ -442,9 +442,16 @@ def lookup_by_code(
     item = (
         db.query(Item)
         .options(*_item_load_options())
-        .filter(Item.is_active.is_(True), (Item.barcode == c) | (Item.sku == c) | (Item.oem_number == c))
+        .filter(Item.is_active.is_(True), (Item.barcode == c) | (Item.sku == c))
         .first()
     )
+    if not item:
+        item = (
+            db.query(Item)
+            .options(*_item_load_options())
+            .filter(Item.is_active.is_(True), Item.oem_number == c)
+            .first()
+        )
     if not item:
         raise HTTPException(status_code=404, detail="Item not found for barcode/SKU/OEM")
     effective_branch = branch_id or user.branch_id

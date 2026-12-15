@@ -163,16 +163,44 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     e.preventDefault();
     const q = search.trim();
     if (!q) return;
-    const exact = items.find(
-      (i) =>
-        i.barcode?.toLowerCase() === q.toLowerCase() ||
-        i.sku.toLowerCase() === q.toLowerCase() ||
-        (i.oem_number && i.oem_number.toLowerCase() === q.toLowerCase())
+    const qLower = q.toLowerCase();
+    const exactCode = items.find(
+      (i) => i.barcode?.toLowerCase() === qLower || i.sku.toLowerCase() === qLower
     );
-    if (exact) {
-      addItemToCart(exact);
+    if (exactCode) {
+      addItemToCart(exactCode);
       setSearch('');
-      flash(t(lang, `Added ${exact.sku}`, `تمت إضافة ${exact.sku}`));
+      flash(t(lang, `Added ${exactCode.sku}`, `تمت إضافة ${exactCode.sku}`));
+      return;
+    }
+    const oemMatchesInView = filteredItems.filter(
+      (i) => i.oem_number && i.oem_number.toLowerCase() === qLower
+    );
+    if (oemMatchesInView.length === 1) {
+      addItemToCart(oemMatchesInView[0]);
+      setSearch('');
+      flash(t(lang, `Added ${oemMatchesInView[0].sku}`, `تمت إضافة ${oemMatchesInView[0].sku}`));
+      return;
+    }
+    if (oemMatchesInView.length > 1) {
+      flash(
+        t(
+          lang,
+          `${oemMatchesInView.length} parts share OEM ${q} — select one below`,
+          `${oemMatchesInView.length} قطع تشترك في رقم الوكالة ${q} — اختر واحدة من القائمة`
+        )
+      );
+      return;
+    }
+    const anyOemMatch = items.some((i) => i.oem_number && i.oem_number.toLowerCase() === qLower);
+    if (anyOemMatch) {
+      flash(
+        t(
+          lang,
+          `OEM ${q} is hidden by the active vehicle filter`,
+          `رقم الوكالة ${q} مخفي بسبب فلتر المركبة النشط`
+        )
+      );
       return;
     }
     try {

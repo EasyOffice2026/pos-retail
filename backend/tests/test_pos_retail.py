@@ -257,3 +257,30 @@ def test_automotive_taxonomy_and_bidirectional_fitment(client):
     looked_up = client.get("/api/catalog/items/lookup?code=27060-25010", headers=headers)
     assert looked_up.status_code == 200
     assert looked_up.json()["sku"] == "ENG-ALT-2025"
+
+    # 4. Origin-wide fitment (All Japanese cars) matches when filtering by Toyota or Toyota Camry, not GMC
+    origin_wide = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ELC-FUSE-JP",
+            "name_en": "Japanese Micro Fuse Kit",
+            "name_ar": "طقم فيوزات ياباني",
+            "item_type": "part",
+            "part_system_id": sys_codes["electrical"],
+            "cost_fils": 1500,
+            "price_fils": 3000,
+            "fitments": [{"origin_id": origin_codes["JP"]}],
+        },
+    )
+    assert origin_wide.status_code == 200
+    by_toyota = client.get(
+        f"/api/catalog/items?item_type=part&make_id={toyota['id']}&model_id={camry['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "ELC-FUSE-JP" for i in by_toyota)
+    by_gmc = client.get(
+        f"/api/inventory/stock?make_id={gmc['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert all(i["sku"] != "ELC-FUSE-JP" for i in by_gmc)

@@ -36,6 +36,7 @@ export function matchesFitmentFilter(
     fitments?: ItemFitment[];
   },
   f: FitmentFilterState,
+  taxonomy?: TaxonomyData | null,
 ): boolean {
   if (f.partSystemId && item.part_system_id !== f.partSystemId) return false;
   if (f.partGrade && (item.part_grade || 'oem') !== f.partGrade) return false;
@@ -43,12 +44,31 @@ export function matchesFitmentFilter(
   if (!hasVehicle) return true;
   if (item.item_type === 'service') return true;
   if (item.is_universal) return f.includeUniversal;
+
+  let effMakeId = f.makeId;
+  let effOriginId = f.originId;
+  if (f.modelId !== null && effMakeId === null && taxonomy) {
+    const md = taxonomy.models.find((m) => m.id === f.modelId);
+    if (md) effMakeId = md.make_id;
+  }
+  if (effMakeId !== null && effOriginId === null && taxonomy) {
+    const mk = taxonomy.makes.find((m) => m.id === effMakeId);
+    if (mk) effOriginId = mk.origin_id;
+  }
+
   const fitments = item.fitments ?? [];
   for (const fit of fitments) {
-    if (f.originId !== null && fit.origin_id !== f.originId) continue;
-    if (f.makeId !== null && fit.make_id !== f.makeId) continue;
-    if (f.modelId !== null && fit.model_id !== null && fit.model_id !== f.modelId) continue;
-    if (f.modelId !== null && fit.model_id === null && fit.make_id === null) continue;
+    if (effOriginId !== null && fit.origin_id !== effOriginId) continue;
+    if (effMakeId !== null) {
+      const isOriginWide = fit.make_id === null && effOriginId !== null && fit.origin_id === effOriginId;
+      if (fit.make_id !== effMakeId && !isOriginWide) continue;
+    }
+    if (f.modelId !== null) {
+      const isMakeWide = fit.model_id === null && effMakeId !== null && fit.make_id === effMakeId;
+      const isOriginWide =
+        fit.model_id === null && fit.make_id === null && effOriginId !== null && fit.origin_id === effOriginId;
+      if (fit.model_id !== f.modelId && !isMakeWide && !isOriginWide) continue;
+    }
     if (f.year !== null) {
       if (fit.year_from !== null && f.year < fit.year_from) continue;
       if (fit.year_to !== null && f.year > fit.year_to) continue;

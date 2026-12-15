@@ -142,6 +142,26 @@ def _resolve_fitment_ids(db: Session, f: FitmentIn) -> tuple[int | None, int | N
     return origin_id, make_id, model_id, y_from, y_to
 
 
+def resolve_vehicle_filter_hierarchy(
+    db: Session,
+    origin_id: int | None = None,
+    make_id: int | None = None,
+    model_id: int | None = None,
+) -> tuple[int | None, int | None]:
+    """Derive effective (origin_id, make_id) from make_id/model_id so origin-wide & make-wide fitments match."""
+    eff_make_id = make_id
+    eff_origin_id = origin_id
+    if model_id is not None and eff_make_id is None:
+        md = db.query(VehicleModel).filter(VehicleModel.id == model_id).first()
+        if md:
+            eff_make_id = md.make_id
+    if eff_make_id is not None and eff_origin_id is None:
+        mk = db.query(VehicleMake).filter(VehicleMake.id == eff_make_id).first()
+        if mk:
+            eff_origin_id = mk.origin_id
+    return eff_origin_id, eff_make_id
+
+
 def item_matches_fitment_filters(
     item: Item,
     origin_id: int | None = None,
@@ -166,12 +186,15 @@ def item_matches_fitment_filters(
     for f in item.fitments:
         if origin_id is not None and f.origin_id != origin_id:
             continue
-        if make_id is not None and f.make_id != make_id:
-            continue
-        if model_id is not None and f.model_id is not None and f.model_id != model_id:
-            continue
-        if model_id is not None and f.model_id is None and f.make_id is None:
-            continue
+        if make_id is not None:
+            is_origin_wide = f.make_id is None and origin_id is not None and f.origin_id == origin_id
+            if f.make_id != make_id and not is_origin_wide:
+                continue
+        if model_id is not None:
+            is_make_wide = f.model_id is None and make_id is not None and f.make_id == make_id
+            is_origin_wide = f.model_id is None and f.make_id is None and origin_id is not None and f.origin_id == origin_id
+            if f.model_id != model_id and not is_make_wide and not is_origin_wide:
+                continue
         if year is not None:
             if f.year_from is not None and year < f.year_from:
                 continue
@@ -393,14 +416,15 @@ def list_items(
         query = query.filter(Item.category_id == category_id)
     items = query.order_by(Item.item_type, Item.name_en).all()
 
+    eff_origin_id, eff_make_id = resolve_vehicle_filter_hierarchy(db, origin_id, make_id, model_id)
     items = [
         it
         for it in items
         if item_matches_fitment_filters(
             it,
-            origin_id=origin_id,
+            origin_id=eff_origin_id,
             part_system_id=part_system_id,
-            make_id=make_id,
+            make_id=eff_make_id,
             model_id=model_id,
             year=year,
             part_grade=part_grade,

@@ -453,7 +453,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
   const filteredItems = items.filter((it) => {
     if (typeFilter !== 'all' && it.item_type !== typeFilter) return false;
     if (catFilter && it.category_id !== catFilter) return false;
-    if (!matchesFitmentFilter(it, fitFilter)) return false;
+    if (!matchesFitmentFilter(it, fitFilter, taxonomy)) return false;
     if (search.trim()) {
       const n = search.trim().toLowerCase();
       return (

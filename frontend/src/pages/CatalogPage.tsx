@@ -213,7 +213,7 @@ export function CatalogPage({ lang, branchId }: Props) {
   const lowCount = allParts.filter((i) => i.is_low_stock).length;
   const shown = items.filter((i) => {
     if (tab !== 'all' && i.item_type !== tab) return false;
-    if (!matchesFitmentFilter(i, fitFilter)) return false;
+    if (!matchesFitmentFilter(i, fitFilter, taxonomy)) return false;
     if (search.trim()) {
       const n = search.trim().toLowerCase();
       return (

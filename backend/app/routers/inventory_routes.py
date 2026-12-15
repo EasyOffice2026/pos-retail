@@ -15,7 +15,12 @@ from app.models import (
     StockTransferLine,
     User,
 )
-from app.routers.catalog_routes import _item_load_options, _serialize_fitment, item_matches_fitment_filters
+from app.routers.catalog_routes import (
+    _item_load_options,
+    _serialize_fitment,
+    item_matches_fitment_filters,
+    resolve_vehicle_filter_hierarchy,
+)
 from app.stock_service import adjust_stock, get_or_create_stock
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
@@ -85,14 +90,15 @@ def list_stock(
         .order_by(Item.name_en)
         .all()
     )
+    eff_origin_id, eff_make_id = resolve_vehicle_filter_hierarchy(db, origin_id, make_id, model_id)
     parts = [
         p
         for p in parts
         if item_matches_fitment_filters(
             p,
-            origin_id=origin_id,
+            origin_id=eff_origin_id,
             part_system_id=part_system_id,
-            make_id=make_id,
+            make_id=eff_make_id,
             model_id=model_id,
             year=year,
             part_grade=part_grade,

@@ -10,8 +10,21 @@ interface Props {
   branchId: number | null;
 }
 
+interface SalesSummary {
+  total_count: number;
+  completed_volume_fils: number;
+  held_count: number;
+  refunded_count: number;
+}
+
 export function SalesHistoryPage({ lang, branchId }: Props) {
   const [sales, setSales] = useState<Sale[]>([]);
+  const [summary, setSummary] = useState<SalesSummary>({
+    total_count: 0,
+    completed_volume_fils: 0,
+    held_count: 0,
+    refunded_count: 0,
+  });
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'held' | 'refunded'>('all');
   const [viewSale, setViewSale] = useState<Sale | null>(null);
@@ -26,12 +39,20 @@ export function SalesHistoryPage({ lang, branchId }: Props) {
     const qs = new URLSearchParams();
     if (branchId) qs.set('branch_id', String(branchId));
     if (q.trim()) qs.set('q', q.trim());
-    setSales(await api<Sale[]>(`/api/pos/sales?${qs}`));
+    const sumQs = new URLSearchParams(qs);
+    if (statusFilter === 'refunded') qs.set('status', 'refunded,partial_refund');
+    else if (statusFilter !== 'all') qs.set('status', statusFilter);
+    const [list, sum] = await Promise.all([
+      api<Sale[]>(`/api/pos/sales?${qs}`),
+      api<SalesSummary>(`/api/pos/sales/summary?${sumQs}`),
+    ]);
+    setSales(list);
+    setSummary(sum);
   }
 
   useEffect(() => {
     load().catch(() => {});
-  }, [branchId, q]);
+  }, [branchId, q, statusFilter]);
 
   function openReturn(s: Sale) {
     setReturnSale(s);
@@ -64,16 +85,10 @@ export function SalesHistoryPage({ lang, branchId }: Props) {
     }
   }
 
-  const shown = sales.filter((s) => {
-    if (statusFilter === 'all') return true;
-    if (statusFilter === 'refunded') return s.status === 'refunded' || s.status === 'partial_refund';
-    return s.status === statusFilter;
-  });
-
-  const completedSales = sales.filter((s) => s.status === 'completed' || s.status === 'partial_refund');
-  const totalVol = completedSales.reduce((acc, s) => acc + s.total_fils, 0);
-  const heldCount = sales.filter((s) => s.status === 'held').length;
-  const refundedCount = sales.filter((s) => s.status === 'refunded' || s.status === 'partial_refund').length;
+  const shown = sales;
+  const totalVol = summary.completed_volume_fils;
+  const heldCount = summary.held_count;
+  const refundedCount = summary.refunded_count;
 
   return (
     <div className="space-y-5">
@@ -100,7 +115,7 @@ export function SalesHistoryPage({ lang, branchId }: Props) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">{t(lang, 'Total Invoices', 'إجمالي الفواتير')}</div>
-          <div className="text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">{sales.length}</div>
+          <div className="text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">{summary.total_count}</div>
         </div>
         <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs">
           <div className="text-[11px] font-semibold text-slate-500">{t(lang, 'Completed Volume', 'إجمالي المبيعات المكتملة')}</div>

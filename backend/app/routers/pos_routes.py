@@ -377,7 +377,11 @@ def list_sales(
     if branch_id:
         query = query.filter(Sale.branch_id == branch_id)
     if status:
-        query = query.filter(Sale.status == status)
+        statuses = [st.strip() for st in status.split(",") if st.strip()]
+        if len(statuses) == 1:
+            query = query.filter(Sale.status == statuses[0])
+        elif statuses:
+            query = query.filter(Sale.status.in_(statuses))
     rows = query.order_by(Sale.created_at.desc()).limit(limit).all()
     if q and q.strip():
         needle = q.strip().lower()
@@ -388,6 +392,39 @@ def list_sales(
             or (s.vehicle and needle in s.vehicle.plate_number.lower())
         ]
     return [_serialize_sale(s) for s in rows]
+
+
+@router.get("/sales/summary")
+def sales_summary(
+    branch_id: int | None = Query(default=None),
+    q: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    query = db.query(Sale).options(
+        joinedload(Sale.customer),
+        joinedload(Sale.vehicle),
+    )
+    if branch_id:
+        query = query.filter(Sale.branch_id == branch_id)
+    rows = query.all()
+    if q and q.strip():
+        needle = q.strip().lower()
+        rows = [
+            s for s in rows
+            if needle in s.invoice_no.lower()
+            or (s.customer and (needle in s.customer.name.lower() or needle in s.customer.phone.lower()))
+            or (s.vehicle and needle in s.vehicle.plate_number.lower())
+        ]
+    completed_volume = sum(s.total_fils for s in rows if s.status in ("completed", "partial_refund"))
+    held_count = sum(1 for s in rows if s.status == "held")
+    refunded_count = sum(1 for s in rows if s.status in ("refunded", "partial_refund"))
+    return {
+        "total_count": len(rows),
+        "completed_volume_fils": completed_volume,
+        "held_count": held_count,
+        "refunded_count": refunded_count,
+    }
 
 
 @router.get("/sales/{sale_id}")

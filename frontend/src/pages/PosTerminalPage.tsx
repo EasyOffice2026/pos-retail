@@ -401,23 +401,42 @@ export function PosTerminalPage({ lang, branchId }: Props) {
 
   function applyVehicleToFitment() {
     if (!selectedVehicle || !taxonomy) return;
+    const makeText = selectedVehicle.make.trim();
+    const modelText = selectedVehicle.model.trim();
     const mk = taxonomy.makes.find(
-      (m) =>
-        m.name_en.toLowerCase() === selectedVehicle.make.trim().toLowerCase() ||
-        m.name_ar === selectedVehicle.make.trim()
+      (m) => m.name_en.toLowerCase() === makeText.toLowerCase() || m.name_ar === makeText
     );
-    const md = mk
+    if (!mk) {
+      flash(
+        t(
+          lang,
+          `Make "${makeText}" is not in Car Data yet — add it in Catalog to filter compatible parts`,
+          `الشركة "${makeText}" غير مضافة في بيانات السيارات بعد — أضفها في الكتالوج لتصفية القطع المتوافقة`
+        )
+      );
+      return;
+    }
+    const md = modelText
       ? taxonomy.models.find(
           (m) =>
             m.make_id === mk.id &&
-            (m.name_en.toLowerCase() === selectedVehicle.model.trim().toLowerCase() ||
-              m.name_ar === selectedVehicle.model.trim())
+            (m.name_en.toLowerCase() === modelText.toLowerCase() || m.name_ar === modelText)
         )
       : undefined;
+    if (modelText && !md) {
+      flash(
+        t(
+          lang,
+          `Model "${makeText} ${modelText}" is not in Car Data yet — add it in Catalog to avoid incompatible parts`,
+          `الموديل "${makeText} ${modelText}" غير مضاف في بيانات السيارات بعد — أضفه في الكتالوج لتجنب القطع غير المتوافقة`
+        )
+      );
+      return;
+    }
     setFitFilter({
       ...EMPTY_FITMENT_FILTER,
-      originId: mk ? mk.origin_id : null,
-      makeId: mk ? mk.id : null,
+      originId: mk.origin_id,
+      makeId: mk.id,
       modelId: md ? md.id : null,
       year: selectedVehicle.year ?? null,
       includeUniversal: true,
@@ -425,8 +444,8 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     flash(
       t(
         lang,
-        `Filtered parts for ${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''}`,
-        `تمت تصفية القطع لمركبة ${selectedVehicle.make} ${selectedVehicle.model} ${selectedVehicle.year ?? ''}`
+        `Filtered parts for ${makeText} ${modelText} ${selectedVehicle.year ?? ''}`.trim(),
+        `تمت تصفية القطع لمركبة ${makeText} ${modelText} ${selectedVehicle.year ?? ''}`.trim()
       )
     );
   }

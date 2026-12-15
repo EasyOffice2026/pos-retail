@@ -222,9 +222,8 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">{tr('pinLogin', lang)}</label>
                   <input
                     type="password"
-                    inputMode="numeric"
                     value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onChange={(e) => setPin(e.target.value)}
                     placeholder="••••"
                     required
                     className="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-slate-50/70 text-center text-2xl tracking-[0.4em] font-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
@@ -239,7 +238,7 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
                       onClick={() => {
                         if (key === 'C') setPin('');
                         else if (key === '⌫') setPin((p) => p.slice(0, -1));
-                        else if (pin.length < 6) setPin((p) => p + key);
+                        else setPin((p) => p + key);
                       }}
                       className={`py-2.5 rounded-xl text-sm font-bold border transition active:scale-95 ${
                         key === 'C'

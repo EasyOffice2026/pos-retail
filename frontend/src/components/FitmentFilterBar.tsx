@@ -403,7 +403,14 @@ export function FitmentFilterBar({
                   <button
                     key={ps.id}
                     type="button"
-                    onClick={() => onChange({ ...value, partSystemId: value.partSystemId === ps.id ? null : ps.id })}
+                    onClick={() => {
+                      const nextSys = value.partSystemId === ps.id ? null : ps.id;
+                      const curSub = value.partSubsystemId
+                        ? taxonomy.part_subsystems?.find((s) => s.id === value.partSubsystemId)
+                        : null;
+                      const keepSub = Boolean(nextSys && curSub && curSub.part_system_id === nextSys);
+                      onChange({ ...value, partSystemId: nextSys, partSubsystemId: keepSub ? value.partSubsystemId : null });
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
                       value.partSystemId === ps.id
                         ? 'bg-blue-600 text-white border-blue-600'
@@ -552,7 +559,14 @@ export function FitmentFilterBar({
                   <button
                     key={ps.id}
                     type="button"
-                    onClick={() => onChange({ ...value, partSystemId: value.partSystemId === ps.id ? null : ps.id })}
+                    onClick={() => {
+                      const nextSys = value.partSystemId === ps.id ? null : ps.id;
+                      const curSub = value.partSubsystemId
+                        ? taxonomy.part_subsystems?.find((s) => s.id === value.partSubsystemId)
+                        : null;
+                      const keepSub = Boolean(nextSys && curSub && curSub.part_system_id === nextSys);
+                      onChange({ ...value, partSystemId: nextSys, partSubsystemId: keepSub ? value.partSubsystemId : null });
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
                       value.partSystemId === ps.id
                         ? 'bg-blue-600 text-white border-blue-600'

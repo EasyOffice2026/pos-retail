@@ -641,8 +641,14 @@ def update_item(
     fitments = data.pop("fitments", None)
     if "barcode" in data and not data["barcode"]:
         data["barcode"] = None
+    if "part_system_id" in data and data["part_system_id"] is None and "part_subsystem_id" not in data:
+        data["part_subsystem_id"] = None
     for k, v in data.items():
         setattr(item, k, v)
+    if item.part_subsystem_id and not item.part_system_id:
+        sub_obj = db.query(PartSubsystem).filter(PartSubsystem.id == item.part_subsystem_id).first()
+        if sub_obj:
+            item.part_system_id = sub_obj.part_system_id
     if bundle_parts is not None and item.item_type == "service":
         db.query(ServiceBundleItem).filter(ServiceBundleItem.service_item_id == item.id).delete()
         for bp in bundle_parts:

@@ -515,7 +515,9 @@ export function CatalogPage({ lang, branchId }: Props) {
                       onChange={(e) => {
                         const nextSys = e.target.value ? Number(e.target.value) : '';
                         setPartSystemId(nextSys);
-                        if (nextSys && partSubsystemId) {
+                        if (!nextSys) {
+                          setPartSubsystemId('');
+                        } else if (partSubsystemId) {
                           const curSub = taxonomy?.part_subsystems?.find((s) => s.id === partSubsystemId);
                           if (curSub && curSub.part_system_id !== nextSys) setPartSubsystemId('');
                         }

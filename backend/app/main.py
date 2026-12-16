@@ -28,6 +28,7 @@ def _ensure_item_taxonomy_columns() -> None:
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(items)")).fetchall()}
         additions = [
             ("part_system_id", "INTEGER REFERENCES part_systems(id)"),
+            ("part_subsystem_id", "INTEGER REFERENCES part_subsystems(id)"),
             ("oem_number", "VARCHAR(80) DEFAULT ''"),
             ("part_grade", "VARCHAR(24) DEFAULT 'oem'"),
             ("shelf_location", "VARCHAR(64) DEFAULT ''"),

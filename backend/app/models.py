@@ -108,6 +108,24 @@ class PartSystem(Base):
     sort_order = Column(Integer, default=0)
     is_active = Column(Boolean, default=True, nullable=False)
 
+    subsystems = relationship("PartSubsystem", back_populates="part_system")
+
+
+class PartSubsystem(Base):
+    __tablename__ = "part_subsystems"
+
+    id = Column(Integer, primary_key=True, index=True)
+    part_system_id = Column(Integer, ForeignKey("part_systems.id"), nullable=False, index=True)
+    code = Column(String(48), unique=True, nullable=False, index=True)
+    name_en = Column(String(100), nullable=False)
+    name_ar = Column(String(100), nullable=False)
+    diagram_view = Column(String(24), nullable=False, default="engine", index=True)  # exterior | interior | engine | chassis
+    hotspot_key = Column(String(48), nullable=False, default="")
+    sort_order = Column(Integer, default=0)
+    is_active = Column(Boolean, default=True, nullable=False)
+
+    part_system = relationship("PartSystem", back_populates="subsystems")
+
 
 class Item(Base):
     __tablename__ = "items"
@@ -120,6 +138,7 @@ class Item(Base):
     item_type = Column(String(16), nullable=False, default="part")  # part | service
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     part_system_id = Column(Integer, ForeignKey("part_systems.id"), nullable=True, index=True)
+    part_subsystem_id = Column(Integer, ForeignKey("part_subsystems.id"), nullable=True, index=True)
     brand = Column(String(80), default="")
     variant = Column(String(120), default="")  # e.g. "5W-30 4L", "Front - Toyota Camry"
     oem_number = Column(String(80), default="", index=True)
@@ -135,6 +154,7 @@ class Item(Base):
 
     category = relationship("Category")
     part_system = relationship("PartSystem")
+    part_subsystem = relationship("PartSubsystem")
     fitments = relationship("ItemFitment", back_populates="item", cascade="all, delete-orphan")
     bundle_parts = relationship(
         "ServiceBundleItem",

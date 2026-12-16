@@ -284,3 +284,16 @@ def test_automotive_taxonomy_and_bidirectional_fitment(client):
         headers=headers,
     ).json()
     assert all(i["sku"] != "ELC-FUSE-JP" for i in by_gmc)
+
+    # 5. Interactive Car Structure sub-assemblies (Exterior, Interior, Engine, Chassis)
+    subs = tax["part_subsystems"]
+    views = {s["diagram_view"] for s in subs}
+    assert {"exterior", "interior", "engine", "chassis"}.issubset(views)
+    eng_oil = next(s for s in subs if s["code"] == "eng_oil_filters")
+    oil_items = client.get(f"/api/catalog/items?item_type=part&part_subsystem_id={eng_oil['id']}", headers=headers).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in oil_items)
+    assert all(i["part_subsystem_id"] == eng_oil["id"] for i in oil_items)
+
+    ext_head = next(s for s in subs if s["code"] == "ext_headlights")
+    ext_stock = client.get(f"/api/inventory/stock?part_subsystem_id={ext_head['id']}", headers=headers).json()
+    assert any(i["sku"] == "EXT-HDL-TLC" for i in ext_stock)

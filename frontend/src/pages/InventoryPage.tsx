@@ -83,6 +83,7 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
     if (lowOnly) qs.set('low_only', 'true');
     if (fitFilter.originId) qs.set('origin_id', String(fitFilter.originId));
     if (fitFilter.partSystemId) qs.set('part_system_id', String(fitFilter.partSystemId));
+    if (fitFilter.partSubsystemId) qs.set('part_subsystem_id', String(fitFilter.partSubsystemId));
     if (fitFilter.makeId) qs.set('make_id', String(fitFilter.makeId));
     if (fitFilter.modelId) qs.set('model_id', String(fitFilter.modelId));
     if (fitFilter.year) qs.set('year', String(fitFilter.year));

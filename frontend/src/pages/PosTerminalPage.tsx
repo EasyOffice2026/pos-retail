@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Layers,
   Link2,
   Minus,
   Package,
@@ -23,6 +24,7 @@ import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trUnit } from '../lib/i18n';
 import { CatalogItem, Category, Customer, Lang, Sale, Shift, TaxonomyData } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
+import { CarStructureExplorer } from '../components/CarStructureExplorer';
 import {
   EMPTY_FITMENT_FILTER,
   FitmentFilterBar,
@@ -53,6 +55,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
   const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
+  const [showCarStructure, setShowCarStructure] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [heldJobs, setHeldJobs] = useState<Sale[]>([]);
   const [shift, setShift] = useState<Shift | null>(null);
@@ -248,6 +251,11 @@ export function PosTerminalPage({ lang, branchId }: Props) {
         part_system_code: null,
         part_system_name_en: null,
         part_system_name_ar: null,
+        part_subsystem_id: null,
+        part_subsystem_code: null,
+        part_subsystem_name_en: null,
+        part_subsystem_name_ar: null,
+        part_subsystem_view: null,
         oem_number: '',
         part_grade: 'oem',
         shelf_location: '',
@@ -603,7 +611,33 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                   {lang === 'ar' ? c.name_ar : c.name_en}
                 </button>
               ))}
+            {typeFilter !== 'service' && (
+              <button
+                type="button"
+                onClick={() => setShowCarStructure((v) => !v)}
+                className={`ms-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                  showCarStructure || fitFilter.partSubsystemId
+                    ? 'bg-slate-900 text-white shadow-xs ring-1 ring-blue-500/40'
+                    : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {t(lang, 'Car Structure', 'هيكل السيارة')}
+              </button>
+            )}
           </div>
+
+          {/* Interactive Visual Car Structure Explorer */}
+          {typeFilter !== 'service' && showCarStructure && (
+            <CarStructureExplorer
+              lang={lang}
+              taxonomy={taxonomy}
+              items={items}
+              fitFilter={fitFilter}
+              onChangeFilter={setFitFilter}
+              onClose={() => setShowCarStructure(false)}
+            />
+          )}
 
           {/* Bidirectional Automotive Fitment Filter Bar */}
           {typeFilter !== 'service' && (

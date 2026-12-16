@@ -9,6 +9,7 @@ from app.models import (
     Customer,
     Item,
     ItemFitment,
+    PartSubsystem,
     PartSystem,
     ServiceBundleItem,
     Supplier,
@@ -373,9 +374,86 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             db.flush()
             sys_map[code] = ps
 
+    # 3b. Part Sub-Assemblies (mapped to interactive Car Structure diagram views)
+    subsystems_spec = [
+        # Exterior view
+        ("exterior", "ext_headlights", "Headlights & Lamps", "المصابيح الأمامية والإضاءة", "exterior", "ext_headlights", 1),
+        ("exterior", "ext_grille_bumper", "Grille & Front Bumper", "الشبك والصدام الأمامي", "exterior", "ext_grille_bumper", 2),
+        ("exterior", "ext_hood_fenders", "Hood, Fenders & Doors", "الكبوت والرفارف والأبواب", "exterior", "ext_hood_fenders", 3),
+        ("exterior", "ext_mirrors_glass", "Mirrors & Windshield", "المرايا والزجاج", "exterior", "ext_mirrors_glass", 4),
+        ("exterior", "ext_rear_tail", "Rear Bumper & Taillights", "الصدام الخلفي والأسطبات", "exterior", "ext_rear_tail", 5),
+        # Interior view
+        ("interior", "int_dashboard", "Dashboard & Cluster", "الطبلون والعدادات", "interior", "int_dashboard", 1),
+        ("electrical", "int_ac_vents", "Cabin AC, Blower & Filter", "مكيف المقصورة والمروحة والفلتر", "interior", "int_ac_vents", 2),
+        ("interior", "int_switches", "Window & Door Switches", "مفاتيح النوافذ والأبواب", "interior", "int_switches", 3),
+        ("interior", "int_steering", "Steering Wheel & Airbag", "الدركسون والإيرباق", "interior", "int_steering", 4),
+        ("interior", "int_seats_trim", "Seats, Console & Trim", "المقاعد والكونسول والديكور", "interior", "int_seats_trim", 5),
+        # Engine structure view
+        ("engine", "eng_block_head", "Cylinder Head & Gaskets", "رأس المحرك والوجيه", "engine", "eng_block_head", 1),
+        ("fluids", "eng_oil_filters", "Engine Oil & Filters", "زيوت المحرك والفلاتر", "engine", "eng_oil_filters", 2),
+        ("engine", "eng_cooling", "Cooling, Radiator & Coolant", "التبريد والرديتر ومبرد المحرك", "engine", "eng_cooling", 3),
+        ("engine", "eng_belts_timing", "Timing Chain, Belts & Intake", "الجنزير والسيور وفلتر الهواء", "engine", "eng_belts_timing", 4),
+        ("electrical", "eng_electrical_start", "Battery, Alternator & Starter", "البطارية والدينمو والسلف", "engine", "eng_electrical_start", 5),
+        ("electrical", "eng_ac_compressor", "AC Compressor & Condenser", "كمبروسر المكيف والرديتر", "engine", "eng_ac_compressor", 6),
+        ("engine", "eng_ignition_fuel", "Spark Plugs, Coils & Injectors", "البواجي والكويلات والبخاخات", "engine", "eng_ignition_fuel", 7),
+        # Chassis, Gear & Brakes view
+        ("gear", "chs_transmission", "Gearbox & Transmission", "القير وناقل الحركة", "chassis", "chs_transmission", 1),
+        ("chassis", "chs_suspension", "Control Arms, Shocks & Bushings", "المقصات والمساعدات والجلب", "chassis", "chs_suspension", 2),
+        ("brakes", "chs_brakes_front", "Front Brake Pads & Rotors", "فحمات وهوبات أمامية", "chassis", "chs_brakes_front", 3),
+        ("brakes", "chs_brakes_rear", "Rear Brake Pads & Calipers", "فحمات وكليبرات خلفية", "chassis", "chs_brakes_rear", 4),
+        ("chassis", "chs_steering_rack", "Steering Rack & Tie Rods", "دودة الدركسون والأذرعة", "chassis", "chs_steering_rack", 5),
+        ("chassis", "chs_axles_wheels", "Axles, Hubs & Wheel Bearings", "العكوس والفلنجات والرمانات", "chassis", "chs_axles_wheels", 6),
+    ]
+    sub_map: dict[str, PartSubsystem] = {s.code: s for s in db.query(PartSubsystem).all()}
+    for sys_code, code, en, ar, view, hotspot, order in subsystems_spec:
+        if code not in sub_map and sys_code in sys_map:
+            sub = PartSubsystem(
+                part_system_id=sys_map[sys_code].id,
+                code=code,
+                name_en=en,
+                name_ar=ar,
+                diagram_view=view,
+                hotspot_key=hotspot,
+                sort_order=order,
+            )
+            db.add(sub)
+            db.flush()
+            sub_map[code] = sub
+
     db.commit()
 
+    # Map known demo SKUs to their interactive Car Structure sub-assembly (idempotent even on existing DBs)
+    demo_subsystem_by_sku = {
+        "OIL-5W30-4L": "eng_oil_filters",
+        "OIL-5W40-4L": "eng_oil_filters",
+        "FLD-COOL-4L": "eng_cooling",
+        "FLT-OIL-TOY": "eng_oil_filters",
+        "FLT-AIR-TOY": "eng_belts_timing",
+        "FLT-AC-UNI": "int_ac_vents",
+        "BRK-PAD-FRT": "chs_brakes_front",
+        "BRK-PAD-RER": "chs_brakes_rear",
+        "BAT-70AH": "eng_electrical_start",
+        "SPK-IRID-4": "eng_ignition_fuel",
+        "CHS-ARM-GMC": "chs_suspension",
+        "GER-KIT-MBZ": "chs_transmission",
+        "EXT-GRL-GLY": "ext_grille_bumper",
+        "ELC-CMP-HYN": "eng_ac_compressor",
+        "INT-SWC-FRD": "int_switches",
+        "EXT-HDL-TLC": "ext_headlights",
+    }
+
     if not backfill_demo_parts or db.query(ItemFitment).count() > 0:
+        if backfill_demo_parts:
+            changed = False
+            for sku, sub_code in demo_subsystem_by_sku.items():
+                if sub_code not in sub_map:
+                    continue
+                it = db.query(Item).filter(Item.sku == sku).first()
+                if it and it.part_subsystem_id is None:
+                    it.part_subsystem_id = sub_map[sub_code].id
+                    changed = True
+            if changed:
+                db.commit()
         return
 
     # 4. Backfill existing demo items with part systems, OEM #, grade, shelf bin, and fitments
@@ -413,6 +491,8 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         if not it:
             continue
         it.part_system_id = sys_map[sys_code].id
+        if sku in demo_subsystem_by_sku and demo_subsystem_by_sku[sku] in sub_map:
+            it.part_subsystem_id = sub_map[demo_subsystem_by_sku[sku]].id
         it.oem_number = oem
         it.part_grade = grade
         it.shelf_location = bin_loc
@@ -473,6 +553,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             item_type="part",
             category_id=cat_brk.id if cat_brk else None,
             part_system_id=sys_map[sys_code].id,
+            part_subsystem_id=sub_map[demo_subsystem_by_sku[sku]].id if sku in demo_subsystem_by_sku and demo_subsystem_by_sku[sku] in sub_map else None,
             brand=brand,
             variant=var,
             oem_number=oem,

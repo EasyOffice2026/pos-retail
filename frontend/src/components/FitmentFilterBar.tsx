@@ -6,6 +6,7 @@ import { ItemFitment, Lang, TaxonomyData } from '../types';
 export interface FitmentFilterState {
   originId: number | null;
   partSystemId: number | null;
+  partSubsystemId: number | null;
   makeId: number | null;
   modelId: number | null;
   year: number | null;
@@ -16,6 +17,7 @@ export interface FitmentFilterState {
 export const EMPTY_FITMENT_FILTER: FitmentFilterState = {
   originId: null,
   partSystemId: null,
+  partSubsystemId: null,
   makeId: null,
   modelId: null,
   year: null,
@@ -24,13 +26,14 @@ export const EMPTY_FITMENT_FILTER: FitmentFilterState = {
 };
 
 export function hasActiveFitmentFilter(f: FitmentFilterState): boolean {
-  return Boolean(f.originId || f.partSystemId || f.makeId || f.modelId || f.year || f.partGrade);
+  return Boolean(f.originId || f.partSystemId || f.partSubsystemId || f.makeId || f.modelId || f.year || f.partGrade);
 }
 
 export function matchesFitmentFilter(
   item: {
     item_type?: string;
     part_system_id?: number | null;
+    part_subsystem_id?: number | null;
     part_grade?: string;
     is_universal?: boolean;
     fitments?: ItemFitment[];
@@ -39,6 +42,7 @@ export function matchesFitmentFilter(
   taxonomy?: TaxonomyData | null,
 ): boolean {
   if (f.partSystemId && item.part_system_id !== f.partSystemId) return false;
+  if (f.partSubsystemId && item.part_subsystem_id !== f.partSubsystemId) return false;
   if (f.partGrade && (item.part_grade || 'oem') !== f.partGrade) return false;
   const hasVehicle = Boolean(f.originId || f.makeId || f.modelId || f.year);
   if (!hasVehicle) return true;
@@ -200,7 +204,14 @@ export function FitmentFilterBar({
         {/* Part System */}
         <select
           value={value.partSystemId ?? ''}
-          onChange={(e) => onChange({ ...value, partSystemId: e.target.value ? Number(e.target.value) : null })}
+          onChange={(e) => {
+            const nextSys = e.target.value ? Number(e.target.value) : null;
+            const curSub = value.partSubsystemId
+              ? taxonomy.part_subsystems?.find((s) => s.id === value.partSubsystemId)
+              : null;
+            const keepSub = !nextSys || !curSub || curSub.part_system_id === nextSys;
+            onChange({ ...value, partSystemId: nextSys, partSubsystemId: keepSub ? value.partSubsystemId : null });
+          }}
           className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
         >
           <option value="">{t(lang, 'System: All', 'القسم: الكل')}</option>
@@ -210,6 +221,33 @@ export function FitmentFilterBar({
             </option>
           ))}
         </select>
+
+        {/* Sub-Assembly */}
+        {(taxonomy.part_subsystems?.length ?? 0) > 0 && (
+          <select
+            value={value.partSubsystemId ?? ''}
+            onChange={(e) => {
+              const nextSubId = e.target.value ? Number(e.target.value) : null;
+              const subObj = nextSubId ? taxonomy.part_subsystems.find((s) => s.id === nextSubId) : null;
+              onChange({
+                ...value,
+                partSubsystemId: nextSubId,
+                partSystemId: subObj ? subObj.part_system_id : value.partSystemId,
+              });
+            }}
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+          >
+            <option value="">{t(lang, 'Component: All', 'الجزء الفرعي: الكل')}</option>
+            {(value.partSystemId
+              ? taxonomy.part_subsystems.filter((s) => s.part_system_id === value.partSystemId)
+              : taxonomy.part_subsystems
+            ).map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {lang === 'ar' ? sub.name_ar : sub.name_en}
+              </option>
+            ))}
+          </select>
+        )}
 
         {/* Make */}
         <select

@@ -1,8 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Car, Plus, Search, Settings2, X } from 'lucide-react';
+import { Car, Layers, Plus, Search, Settings2, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
+import { CarStructureExplorer } from '../components/CarStructureExplorer';
 import {
   EMPTY_FITMENT_FILTER,
   FitmentFilterBar,
@@ -22,6 +23,7 @@ export function CatalogPage({ lang, branchId }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
   const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
+  const [showCarStructure, setShowCarStructure] = useState(false);
   const [tab, setTab] = useState<'all' | 'part' | 'service'>('all');
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -35,6 +37,7 @@ export function CatalogPage({ lang, branchId }: Props) {
   const [itemType, setItemType] = useState<'part' | 'service'>('part');
   const [catId, setCatId] = useState<number | ''>('');
   const [partSystemId, setPartSystemId] = useState<number | ''>('');
+  const [partSubsystemId, setPartSubsystemId] = useState<number | ''>('');
   const [brand, setBrand] = useState('');
   const [variant, setVariant] = useState('');
   const [oemNumber, setOemNumber] = useState('');
@@ -86,6 +89,7 @@ export function CatalogPage({ lang, branchId }: Props) {
     setItemType('part');
     setCatId('');
     setPartSystemId('');
+    setPartSubsystemId('');
     setBrand('');
     setVariant('');
     setOemNumber('');
@@ -111,6 +115,7 @@ export function CatalogPage({ lang, branchId }: Props) {
     setItemType(it.item_type);
     setCatId(it.category_id ?? '');
     setPartSystemId(it.part_system_id ?? '');
+    setPartSubsystemId(it.part_subsystem_id ?? '');
     setBrand(it.brand);
     setVariant(it.variant);
     setOemNumber(it.oem_number ?? '');
@@ -147,6 +152,7 @@ export function CatalogPage({ lang, branchId }: Props) {
       item_type: itemType,
       category_id: catId || null,
       part_system_id: itemType === 'part' ? (partSystemId || null) : null,
+      part_subsystem_id: itemType === 'part' ? (partSubsystemId || null) : null,
       brand,
       variant,
       oem_number: itemType === 'part' ? oemNumber : '',
@@ -245,6 +251,18 @@ export function CatalogPage({ lang, branchId }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            type="button"
+            onClick={() => setShowCarStructure((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+              showCarStructure || fitFilter.partSubsystemId
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            {t(lang, 'Car Structure', 'هيكل السيارة')}
+          </button>
+          <button
             onClick={() => {
               setTaxMsg('');
               setShowTaxModal(true);
@@ -283,6 +301,18 @@ export function CatalogPage({ lang, branchId }: Props) {
           <div className={`text-lg font-extrabold mt-0.5 tabular-nums ${lowCount > 0 ? 'text-red-600' : 'text-slate-900'}`}>{lowCount}</div>
         </div>
       </div>
+
+      {/* Interactive Visual Car Structure Explorer */}
+      {showCarStructure && (
+        <CarStructureExplorer
+          lang={lang}
+          taxonomy={taxonomy}
+          items={items}
+          fitFilter={fitFilter}
+          onChangeFilter={setFitFilter}
+          onClose={() => setShowCarStructure(false)}
+        />
+      )}
 
       {/* Bidirectional Automotive Fitment Filter Bar */}
       <FitmentFilterBar lang={lang} taxonomy={taxonomy} value={fitFilter} onChange={setFitFilter} showGrade />
@@ -482,12 +512,42 @@ export function CatalogPage({ lang, branchId }: Props) {
                     <label className="block font-semibold mb-1">{t(lang, 'Part System (Engine, Gear, Chassis...)', 'قسم القطعة (محرك، قير، شاصي...)')}</label>
                     <select
                       value={partSystemId}
-                      onChange={(e) => setPartSystemId(e.target.value ? Number(e.target.value) : '')}
+                      onChange={(e) => {
+                        const nextSys = e.target.value ? Number(e.target.value) : '';
+                        setPartSystemId(nextSys);
+                        if (nextSys && partSubsystemId) {
+                          const curSub = taxonomy?.part_subsystems?.find((s) => s.id === partSubsystemId);
+                          if (curSub && curSub.part_system_id !== nextSys) setPartSubsystemId('');
+                        }
+                      }}
                       className="w-full px-3 py-2 rounded-lg border"
                     >
                       <option value="">—</option>
                       {taxonomy?.part_systems.map((ps) => (
                         <option key={ps.id} value={ps.id}>{lang === 'ar' ? ps.name_ar : ps.name_en}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">{t(lang, 'Car Structure Component (Sub-Assembly)', 'الجزء الفرعي في هيكل السيارة')}</label>
+                    <select
+                      value={partSubsystemId}
+                      onChange={(e) => {
+                        const nextSub = e.target.value ? Number(e.target.value) : '';
+                        setPartSubsystemId(nextSub);
+                        if (nextSub) {
+                          const subObj = taxonomy?.part_subsystems?.find((s) => s.id === nextSub);
+                          if (subObj) setPartSystemId(subObj.part_system_id);
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-lg border"
+                    >
+                      <option value="">—</option>
+                      {(partSystemId
+                        ? (taxonomy?.part_subsystems ?? []).filter((s) => s.part_system_id === partSystemId)
+                        : (taxonomy?.part_subsystems ?? [])
+                      ).map((sub) => (
+                        <option key={sub.id} value={sub.id}>{lang === 'ar' ? sub.name_ar : sub.name_en}</option>
                       ))}
                     </select>
                   </div>

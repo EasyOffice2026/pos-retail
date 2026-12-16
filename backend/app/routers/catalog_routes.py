@@ -9,6 +9,7 @@ from app.models import (
     Category,
     Item,
     ItemFitment,
+    PartSubsystem,
     PartSystem,
     ServiceBundleItem,
     User,
@@ -54,6 +55,16 @@ class PartSystemCreate(BaseModel):
     sort_order: int = 20
 
 
+class PartSubsystemCreate(BaseModel):
+    part_system_id: int
+    code: str
+    name_en: str
+    name_ar: str
+    diagram_view: str = "engine"  # exterior | interior | engine | chassis
+    hotspot_key: str = ""
+    sort_order: int = 20
+
+
 class BundlePartIn(BaseModel):
     part_item_id: int
     qty: float = 1.0
@@ -76,6 +87,7 @@ class ItemCreate(BaseModel):
     item_type: str = "part"  # part | service
     category_id: int | None = None
     part_system_id: int | None = None
+    part_subsystem_id: int | None = None
     brand: str = ""
     variant: str = ""
     oem_number: str = ""
@@ -98,6 +110,7 @@ class ItemUpdate(BaseModel):
     item_type: str | None = None
     category_id: int | None = None
     part_system_id: int | None = None
+    part_subsystem_id: int | None = None
     brand: str | None = None
     variant: str | None = None
     oem_number: str | None = None
@@ -166,6 +179,7 @@ def item_matches_fitment_filters(
     item: Item,
     origin_id: int | None = None,
     part_system_id: int | None = None,
+    part_subsystem_id: int | None = None,
     make_id: int | None = None,
     model_id: int | None = None,
     year: int | None = None,
@@ -173,6 +187,8 @@ def item_matches_fitment_filters(
     include_universal: bool = True,
 ) -> bool:
     if part_system_id and item.part_system_id != part_system_id:
+        return False
+    if part_subsystem_id and item.part_subsystem_id != part_subsystem_id:
         return False
     if part_grade and (item.part_grade or "oem") != part_grade:
         return False
@@ -237,6 +253,11 @@ def _serialize_item(item: Item, branch_qty: float | None = None) -> dict:
         "part_system_code": item.part_system.code if item.part_system else None,
         "part_system_name_en": item.part_system.name_en if item.part_system else None,
         "part_system_name_ar": item.part_system.name_ar if item.part_system else None,
+        "part_subsystem_id": item.part_subsystem_id,
+        "part_subsystem_code": item.part_subsystem.code if item.part_subsystem else None,
+        "part_subsystem_name_en": item.part_subsystem.name_en if item.part_subsystem else None,
+        "part_subsystem_name_ar": item.part_subsystem.name_ar if item.part_subsystem else None,
+        "part_subsystem_view": item.part_subsystem.diagram_view if item.part_subsystem else None,
         "brand": item.brand,
         "variant": item.variant,
         "oem_number": item.oem_number or "",
@@ -272,6 +293,7 @@ def _item_load_options():
     return (
         joinedload(Item.category),
         joinedload(Item.part_system),
+        joinedload(Item.part_subsystem),
         joinedload(Item.fitments).joinedload(ItemFitment.origin),
         joinedload(Item.fitments).joinedload(ItemFitment.make),
         joinedload(Item.fitments).joinedload(ItemFitment.model),
@@ -285,11 +307,24 @@ def get_taxonomy(db: Session = Depends(get_db), _user: User = Depends(get_curren
     makes = db.query(VehicleMake).filter(VehicleMake.is_active.is_(True)).order_by(VehicleMake.sort_order, VehicleMake.name_en).all()
     models = db.query(VehicleModel).filter(VehicleModel.is_active.is_(True)).order_by(VehicleModel.name_en).all()
     part_systems = db.query(PartSystem).filter(PartSystem.is_active.is_(True)).order_by(PartSystem.sort_order, PartSystem.id).all()
+    part_subsystems = db.query(PartSubsystem).filter(PartSubsystem.is_active.is_(True)).order_by(PartSubsystem.diagram_view, PartSubsystem.sort_order, PartSubsystem.id).all()
     return {
         "origins": [{"id": o.id, "code": o.code, "name_en": o.name_en, "name_ar": o.name_ar} for o in origins],
         "makes": [{"id": m.id, "origin_id": m.origin_id, "name_en": m.name_en, "name_ar": m.name_ar} for m in makes],
         "models": [{"id": md.id, "make_id": md.make_id, "name_en": md.name_en, "name_ar": md.name_ar} for md in models],
         "part_systems": [{"id": ps.id, "code": ps.code, "name_en": ps.name_en, "name_ar": ps.name_ar} for ps in part_systems],
+        "part_subsystems": [
+            {
+                "id": sub.id,
+                "part_system_id": sub.part_system_id,
+                "code": sub.code,
+                "name_en": sub.name_en,
+                "name_ar": sub.name_ar,
+                "diagram_view": sub.diagram_view,
+                "hotspot_key": sub.hotspot_key,
+            }
+            for sub in part_subsystems
+        ],
         "years": list(range(2026, 2009, -1)),
     }
 
@@ -356,6 +391,41 @@ def create_part_system(
     return {"id": ps.id, "code": ps.code, "name_en": ps.name_en, "name_ar": ps.name_ar}
 
 
+@router.post("/taxonomy/part-subsystems")
+def create_part_subsystem(
+    body: PartSubsystemCreate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin", "manager", "storekeeper"])),
+):
+    if not db.query(PartSystem).filter(PartSystem.id == body.part_system_id).first():
+        raise HTTPException(status_code=400, detail="Part system not found")
+    code = body.code.strip().lower().replace(" ", "_")
+    if not code or db.query(PartSubsystem).filter(PartSubsystem.code == code).first():
+        raise HTTPException(status_code=400, detail="Part subsystem code invalid or already exists")
+    view = body.diagram_view if body.diagram_view in ("exterior", "interior", "engine", "chassis") else "engine"
+    sub = PartSubsystem(
+        part_system_id=body.part_system_id,
+        code=code,
+        name_en=body.name_en.strip(),
+        name_ar=body.name_ar.strip(),
+        diagram_view=view,
+        hotspot_key=body.hotspot_key.strip() or code,
+        sort_order=body.sort_order,
+    )
+    db.add(sub)
+    db.commit()
+    db.refresh(sub)
+    return {
+        "id": sub.id,
+        "part_system_id": sub.part_system_id,
+        "code": sub.code,
+        "name_en": sub.name_en,
+        "name_ar": sub.name_ar,
+        "diagram_view": sub.diagram_view,
+        "hotspot_key": sub.hotspot_key,
+    }
+
+
 @router.get("/categories")
 def list_categories(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
     rows = db.query(Category).filter(Category.is_active.is_(True)).order_by(Category.sort_order, Category.id).all()
@@ -396,6 +466,7 @@ def list_items(
     category_id: int | None = Query(default=None),
     origin_id: int | None = Query(default=None),
     part_system_id: int | None = Query(default=None),
+    part_subsystem_id: int | None = Query(default=None),
     make_id: int | None = Query(default=None),
     model_id: int | None = Query(default=None),
     year: int | None = Query(default=None),
@@ -424,6 +495,7 @@ def list_items(
             it,
             origin_id=eff_origin_id,
             part_system_id=part_system_id,
+            part_subsystem_id=part_subsystem_id,
             make_id=eff_make_id,
             model_id=model_id,
             year=year,
@@ -500,6 +572,12 @@ def create_item(
     if bc and db.query(Item).filter(Item.barcode == bc).first():
         raise HTTPException(status_code=400, detail="Barcode already exists")
 
+    resolved_system_id = body.part_system_id
+    if body.part_subsystem_id and not resolved_system_id:
+        sub_obj = db.query(PartSubsystem).filter(PartSubsystem.id == body.part_subsystem_id).first()
+        if sub_obj:
+            resolved_system_id = sub_obj.part_system_id
+
     item = Item(
         sku=body.sku.strip(),
         barcode=bc,
@@ -507,7 +585,8 @@ def create_item(
         name_ar=body.name_ar.strip(),
         item_type=body.item_type,
         category_id=body.category_id,
-        part_system_id=body.part_system_id,
+        part_system_id=resolved_system_id,
+        part_subsystem_id=body.part_subsystem_id,
         brand=body.brand.strip(),
         variant=body.variant.strip(),
         oem_number=body.oem_number.strip(),

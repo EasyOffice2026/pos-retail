@@ -66,11 +66,24 @@ export interface PartSystem {
   name_ar: string;
 }
 
+export type DiagramView = 'exterior' | 'interior' | 'engine' | 'chassis';
+
+export interface PartSubsystem {
+  id: number;
+  part_system_id: number;
+  code: string;
+  name_en: string;
+  name_ar: string;
+  diagram_view: DiagramView;
+  hotspot_key: string;
+}
+
 export interface TaxonomyData {
   origins: VehicleOrigin[];
   makes: VehicleMake[];
   models: VehicleModel[];
   part_systems: PartSystem[];
+  part_subsystems: PartSubsystem[];
   years: number[];
 }
 
@@ -104,6 +117,11 @@ export interface CatalogItem {
   part_system_code: string | null;
   part_system_name_en: string | null;
   part_system_name_ar: string | null;
+  part_subsystem_id: number | null;
+  part_subsystem_code: string | null;
+  part_subsystem_name_en: string | null;
+  part_subsystem_name_ar: string | null;
+  part_subsystem_view: DiagramView | null;
   brand: string;
   variant: string;
   oem_number: string;

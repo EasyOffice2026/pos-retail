@@ -1,0 +1,299 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
+from app.database import Base, get_db
+from app.main import app
+from app.seed import seed_demo_data
+
+
+@pytest.fixture()
+def client(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'test.db'}"
+    test_engine = create_engine(db_url, connect_args={"check_same_thread": False}, future=True)
+
+    @event.listens_for(test_engine, "connect")
+    def _pragma(dbapi_connection, _record):
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+    TestingSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False, future=True)
+    Base.metadata.create_all(bind=test_engine)
+
+    db = TestingSession()
+    try:
+        seed_demo_data(db)
+    finally:
+        db.close()
+
+    def _override_db():
+        s = TestingSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+        test_engine.dispose()
+
+
+def _auth_header(client: TestClient, username: str = "admin", password: str = "admin123") -> dict:
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_full_garage_pos_purchasing_and_inventory_flow(client: TestClient):
+    headers = _auth_header(client)
+
+    # PIN login works for cashier
+    pin_r = client.post("/api/auth/pin-login", json={"pin_code": "1234"})
+    assert pin_r.status_code == 200
+    assert pin_r.json()["user"]["username"] == "cashier"
+
+    # Branches & catalog seeded
+    branches = client.get("/api/branches", headers=headers).json()
+    assert len(branches) == 2
+    b1, b2 = branches[0]["id"], branches[1]["id"]
+
+    # Barcode lookup
+    oil = client.get(f"/api/catalog/items/lookup?code=629100000101&branch_id={b1}", headers=headers).json()
+    assert oil["sku"] == "OIL-5W30-4L"
+    initial_oil_qty = oil["stock_qty"]
+
+    items = client.get(f"/api/catalog/items?branch_id={b1}", headers=headers).json()
+    srv_pkg = next(i for i in items if i["sku"] == "SRV-OIL-PKG")
+    brake_pads = next(i for i in items if i["sku"] == "BRK-PAD-FRT")
+    initial_pads_qty = brake_pads["stock_qty"]
+
+    # Open cashier shift
+    shift = client.post("/api/pos/shifts/open", headers=headers, json={"branch_id": b1, "opening_cash_fils": 50000}).json()
+    assert shift["status"] == "open"
+
+    # Get seeded customer & vehicle
+    custs = client.get("/api/customers", headers=headers).json()
+    cust = custs[0]
+    veh = cust["vehicles"][0]
+
+    # Hold/park a garage job ticket (1x oil change package + 1x front brake pads)
+    held = client.post(
+        "/api/pos/tickets/hold",
+        headers=headers,
+        json={
+            "branch_id": b1,
+            "customer_id": cust["id"],
+            "vehicle_id": veh["id"],
+            "odometer": 45000,
+            "ticket_notes": "Bay 2 - 45k service",
+            "lines": [
+                {"item_id": srv_pkg["id"], "qty": 1},
+                {"item_id": brake_pads["id"], "qty": 1},
+            ],
+        },
+    ).json()
+    assert held["status"] == "held"
+    assert held["total_fils"] == 18000 + 18500  # 36.500 KWD
+
+    # Checkout held job with split payment: 20 KWD cash + 10 KWD KNET + 6.500 KWD credit
+    sale = client.post(
+        "/api/pos/checkout",
+        headers=headers,
+        json={
+            "sale_id": held["id"],
+            "payments": [
+                {"method": "cash", "amount_fils": 20000},
+                {"method": "knet", "amount_fils": 10000, "reference": "KN-991"},
+                {"method": "credit", "amount_fils": 6500},
+            ],
+        },
+    ).json()
+    assert sale["status"] == "completed"
+    assert sale["invoice_no"].startswith("INV-")
+
+    # Verify stock deducted for standalone part AND bundled part of service package!
+    oil_after = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    pads_after = client.get(f"/api/catalog/items/lookup?code=BRK-PAD-FRT&branch_id={b1}", headers=headers).json()
+    assert oil_after["stock_qty"] == initial_oil_qty - 1
+    assert pads_after["stock_qty"] == initial_pads_qty - 1
+
+    # Verify customer credit balance & record payment
+    hist = client.get(f"/api/customers/{cust['id']}/history", headers=headers).json()
+    assert hist["customer"]["credit_balance_fils"] == 6500
+    pay_res = client.post(
+        f"/api/customers/{cust['id']}/payments",
+        headers=headers,
+        json={"amount_fils": 6500, "payment_method": "knet", "branch_id": b1},
+    ).json()
+    assert pay_res["credit_balance_fils"] == 0
+
+    # Partial return of brake pads with restocking
+    pad_line = next(ln for ln in sale["lines"] if ln["sku"] == "BRK-PAD-FRT")
+    ret = client.post(
+        f"/api/pos/sales/{sale['id']}/return",
+        headers=headers,
+        json={
+            "reason": "Wrong fitment",
+            "refund_method": "cash",
+            "restock_parts": True,
+            "lines": [{"sale_line_id": pad_line["id"], "qty": 1}],
+        },
+    ).json()
+    assert ret["total_refund_fils"] == 18500
+    assert ret["sale"]["status"] == "partial_refund"
+    pads_restocked = client.get(f"/api/catalog/items/lookup?code=BRK-PAD-FRT&branch_id={b1}", headers=headers).json()
+    assert pads_restocked["stock_qty"] == initial_pads_qty
+
+    # Close shift and check expected cash: 50000 opening + 20000 cash sale - 18500 cash refund = 51500
+    closed = client.post(
+        f"/api/pos/shifts/{shift['id']}/close",
+        headers=headers,
+        json={"closing_cash_fils": 51500},
+    ).json()
+    assert closed["status"] == "closed"
+    assert closed["expected_cash_fils"] == 51500
+    assert closed["variance_fils"] == 0
+
+    # Purchasing: create & receive PO, check stock increase
+    sups = client.get("/api/purchasing/suppliers", headers=headers).json()
+    po = client.post(
+        "/api/purchasing/orders",
+        headers=headers,
+        json={
+            "supplier_id": sups[0]["id"],
+            "branch_id": b1,
+            "supplier_invoice_no": "SUP-101",
+            "receive_immediately": True,
+            "lines": [{"item_id": oil["id"], "qty_ordered": 10, "unit_cost_fils": 8000}],
+        },
+    ).json()
+    assert po["status"] == "received"
+    oil_after_po = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    assert oil_after_po["stock_qty"] == initial_oil_qty - 1 + 10
+
+    # Multi-branch stock transfer
+    tr = client.post(
+        "/api/inventory/transfers",
+        headers=headers,
+        json={"from_branch_id": b1, "to_branch_id": b2, "lines": [{"item_id": oil["id"], "qty": 3}]},
+    )
+    assert tr.status_code == 200
+    oil_b1_after_tr = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    assert oil_b1_after_tr["stock_qty"] == initial_oil_qty - 1 + 10 - 3
+
+    # Reports summary
+    rep = client.get(f"/api/reports/summary?branch_id={b1}&days=30", headers=headers).json()
+    assert rep["sales_count"] == 1
+    assert rep["services_sales_fils"] == 18000
+    assert rep["total_purchases_fils"] == 80000
+    assert rep["stock_valuation_fils"] > 0
+
+
+def test_automotive_taxonomy_and_bidirectional_fitment(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert r.status_code == 200
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    origin_codes = {o["code"]: o["id"] for o in tax["origins"]}
+    sys_codes = {s["code"]: s["id"] for s in tax["part_systems"]}
+    assert {"JP", "US", "DE", "KR", "CN"}.issubset(origin_codes.keys())
+    assert {"engine", "gear", "chassis", "interior", "exterior"}.issubset(sys_codes.keys())
+
+    toyota = next(m for m in tax["makes"] if m["name_en"] == "Toyota")
+    camry = next(md for md in tax["models"] if md["make_id"] == toyota["id"] and md["name_en"] == "Camry")
+    gmc = next(m for m in tax["makes"] if m["name_en"] == "GMC")
+    yukon = next(md for md in tax["models"] if md["make_id"] == gmc["id"] and md["name_en"] == "Yukon")
+
+    # 1. Origin -> System -> Make -> Year lookup (American -> Chassis -> GMC -> 2024)
+    us_chassis = client.get(
+        f"/api/catalog/items?item_type=part&origin_id={origin_codes['US']}&part_system_id={sys_codes['chassis']}&make_id={gmc['id']}&year=2024&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "CHS-ARM-GMC" for i in us_chassis)
+    assert all(i["sku"] != "FLT-OIL-TOY" for i in us_chassis)
+
+    # 2. Reverse order: Year -> Make -> Model -> System (2023 -> Toyota -> Camry -> Engine)
+    jp_engine = client.get(
+        f"/api/inventory/stock?year=2023&make_id={toyota['id']}&model_id={camry['id']}&part_system_id={sys_codes['engine']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in jp_engine)
+
+    # 3. Create a new part with OEM #, Grade, Shelf Bin, and multi-vehicle fitment, then lookup by OEM #
+    created = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ENG-ALT-2025",
+            "name_en": "Alternator 150A",
+            "name_ar": "دينمو شحن 150 أمبير",
+            "item_type": "part",
+            "part_system_id": sys_codes["engine"],
+            "oem_number": "27060-25010",
+            "part_grade": "oem",
+            "shelf_location": "H-02-1",
+            "cost_fils": 45000,
+            "price_fils": 68000,
+            "fitments": [
+                {"make_id": toyota["id"], "model_id": camry["id"], "year_from": 2022, "year_to": 2026},
+                {"make_id": gmc["id"], "model_id": yukon["id"], "year_from": 2024, "year_to": 2026},
+            ],
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()
+    assert len(body["fitments"]) == 2
+    assert body["oem_number"] == "27060-25010"
+    assert body["shelf_location"] == "H-02-1"
+
+    looked_up = client.get("/api/catalog/items/lookup?code=27060-25010", headers=headers)
+    assert looked_up.status_code == 200
+    assert looked_up.json()["sku"] == "ENG-ALT-2025"
+
+    # 4. Origin-wide fitment (All Japanese cars) matches when filtering by Toyota or Toyota Camry, not GMC
+    origin_wide = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ELC-FUSE-JP",
+            "name_en": "Japanese Micro Fuse Kit",
+            "name_ar": "طقم فيوزات ياباني",
+            "item_type": "part",
+            "part_system_id": sys_codes["electrical"],
+            "cost_fils": 1500,
+            "price_fils": 3000,
+            "fitments": [{"origin_id": origin_codes["JP"]}],
+        },
+    )
+    assert origin_wide.status_code == 200
+    by_toyota = client.get(
+        f"/api/catalog/items?item_type=part&make_id={toyota['id']}&model_id={camry['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "ELC-FUSE-JP" for i in by_toyota)
+    by_gmc = client.get(
+        f"/api/inventory/stock?make_id={gmc['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert all(i["sku"] != "ELC-FUSE-JP" for i in by_gmc)
+
+    # 5. Interactive Car Structure sub-assemblies (Exterior, Interior, Engine, Chassis)
+    subs = tax["part_subsystems"]
+    views = {s["diagram_view"] for s in subs}
+    assert {"exterior", "interior", "engine", "chassis"}.issubset(views)
+    eng_oil = next(s for s in subs if s["code"] == "eng_oil_filters")
+    oil_items = client.get(f"/api/catalog/items?item_type=part&part_subsystem_id={eng_oil['id']}", headers=headers).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in oil_items)
+    assert all(i["part_subsystem_id"] == eng_oil["id"] for i in oil_items)
+
+    ext_head = next(s for s in subs if s["code"] == "ext_headlights")
+    ext_stock = client.get(f"/api/inventory/stock?part_subsystem_id={ext_head['id']}", headers=headers).json()
+    assert any(i["sku"] == "EXT-HDL-TLC" for i in ext_stock)

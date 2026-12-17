@@ -2,8 +2,9 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Car, Layers, Plus, Search, Settings2, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
-import { CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
+import { BodyType, CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
 import { CarStructureExplorer } from '../components/CarStructureExplorer';
+import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
   EMPTY_FITMENT_FILTER,
   FitmentFilterBar,
@@ -57,6 +58,7 @@ export function CatalogPage({ lang, branchId }: Props) {
   const [taxTab, setTaxTab] = useState<'make' | 'model' | 'system' | 'origin'>('make');
   const [taxOriginId, setTaxOriginId] = useState<number | ''>('');
   const [taxMakeId, setTaxMakeId] = useState<number | ''>('');
+  const [taxBodyType, setTaxBodyType] = useState<BodyType | ''>('');
   const [taxCode, setTaxCode] = useState('');
   const [taxEn, setTaxEn] = useState('');
   const [taxAr, setTaxAr] = useState('');
@@ -196,7 +198,12 @@ export function CatalogPage({ lang, branchId }: Props) {
       } else if (taxTab === 'model') {
         await api('/api/catalog/taxonomy/models', {
           method: 'POST',
-          body: JSON.stringify({ make_id: Number(taxMakeId), name_en: taxEn, name_ar: taxAr || taxEn }),
+          body: JSON.stringify({
+            make_id: Number(taxMakeId),
+            name_en: taxEn,
+            name_ar: taxAr || taxEn,
+            body_type: taxBodyType || null,
+          }),
         });
       } else {
         await api('/api/catalog/taxonomy/part-systems', {
@@ -207,6 +214,7 @@ export function CatalogPage({ lang, branchId }: Props) {
       setTaxCode('');
       setTaxEn('');
       setTaxAr('');
+      setTaxBodyType('');
       setTaxMsg(t(lang, 'Added to master taxonomy', 'تمت الإضافة إلى قائمة التصنيف بنجاح'));
       await load();
     } catch (ex) {
@@ -834,6 +842,19 @@ export function CatalogPage({ lang, branchId }: Props) {
                   <select required value={taxMakeId} onChange={(e) => setTaxMakeId(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border">
                     {taxonomy.makes.map((m) => (
                       <option key={m.id} value={m.id}>{lang === 'ar' ? m.name_ar : m.name_en}</option>
+                    ))}
+                  </select>
+                  <label className="block font-semibold mb-1 mt-3">
+                    {t(lang, 'Body Type (car structure drawings)', 'نوع الهيكل (رسومات هيكل السيارة)')}
+                  </label>
+                  <select
+                    value={taxBodyType}
+                    onChange={(e) => setTaxBodyType(e.target.value as BodyType | '')}
+                    className="w-full px-3 py-2 rounded-lg border"
+                  >
+                    <option value="">{t(lang, 'Not set (sedan drawings)', 'غير محدد (رسومات السيدان)')}</option>
+                    {BODY_TYPES.map((b) => (
+                      <option key={b.key} value={b.key}>{lang === 'ar' ? b.ar : b.en}</option>
                     ))}
                   </select>
                 </div>

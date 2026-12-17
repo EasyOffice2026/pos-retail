@@ -10,7 +10,7 @@ import {
   stockStatus,
   zoneTone,
 } from '../lib/stock';
-import { CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
+import { BodyType, CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
 import {
   CarDrawing,
   DIAGRAM_H,
@@ -22,6 +22,15 @@ import {
   layoutCallouts,
 } from './carDiagram';
 import { FitmentFilterState, matchesFitmentFilter } from './FitmentFilterBar';
+import {
+  BODY_TYPES,
+  DRAWN_BODIES,
+  FALLBACK_BODY,
+  bodyTypeName,
+  bodyTypeOfModel,
+  zoneName,
+  zoneShortName,
+} from './carExplorer/bodyType';
 
 interface Props {
   lang: Lang;
@@ -149,6 +158,14 @@ export function CarStructureExplorer({
 
   const [view, setView] = useState<DiagramView>(activeSubObj?.diagram_view ?? 'front');
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+
+  // Body type: from the selected vehicle model, or chosen by hand (until the vehicle changes); sedan as fallback
+  const autoBody = bodyTypeOfModel(taxonomy, fitFilter.modelId);
+  const [manualBody, setManualBody] = useState<BodyType | null>(null);
+  useEffect(() => setManualBody(null), [fitFilter.modelId]);
+  const body: BodyType = manualBody ?? autoBody ?? FALLBACK_BODY;
+  const bodyIsDrawn = DRAWN_BODIES.includes(body);
+  const selectedModel = taxonomy?.models.find((m) => m.id === fitFilter.modelId) ?? null;
 
   // Vehicle-only filter (ignoring system/subsystem) so hotspot part counts reflect selected car/year
   const vehicleMatchedParts = useMemo(() => {
@@ -296,6 +313,64 @@ export function CarStructureExplorer({
         </div>
       </div>
 
+      {/* Body type: picked from the selected vehicle, with a manual switch */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div
+          className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-800/80"
+          role="radiogroup"
+          aria-label={t(lang, 'Body type', 'نوع الهيكل')}
+        >
+          {BODY_TYPES.map((b) => {
+            const active = body === b.key;
+            return (
+              <button
+                key={b.key}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setManualBody(b.key === (autoBody ?? FALLBACK_BODY) ? null : b.key)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                  active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-slate-300 hover:text-white hover:bg-slate-700'
+                }`}
+              >
+                {lang === 'ar' ? b.ar : b.en}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-slate-400">
+          {manualBody
+            ? t(lang, 'Chosen by hand', 'تم الاختيار يدوياً')
+            : autoBody && selectedModel
+              ? t(
+                  lang,
+                  `From the selected vehicle: ${selectedModel.name_en}`,
+                  `حسب المركبة المحددة: ${selectedModel.name_ar}`
+                )
+              : selectedModel
+                ? t(lang, 'This model has no body type yet: sedan shown', 'لم يحدد نوع الهيكل لهذا الموديل: يظهر السيدان')
+                : t(lang, 'No vehicle selected: sedan shown', 'لم يتم اختيار مركبة: يظهر السيدان')}
+          {manualBody && (
+            <button
+              type="button"
+              onClick={() => setManualBody(null)}
+              className="ms-2 text-sky-300 hover:text-sky-200 font-semibold underline-offset-2 hover:underline"
+            >
+              {t(lang, 'Use the vehicle', 'حسب المركبة')}
+            </button>
+          )}
+        </p>
+        {!bodyIsDrawn && (
+          <p className="w-full text-[11px] text-amber-300 bg-amber-500/10 ring-1 ring-amber-500/25 rounded-lg px-2.5 py-1.5">
+            {t(
+              lang,
+              `${bodyTypeName(body, 'en')} drawings are coming soon. The sedan drawings are shown for now; zones and parts work the same.`,
+              `رسومات ${bodyTypeName(body, 'ar')} قريباً. تظهر رسومات السيدان حالياً، والأجزاء والقطع تعمل بنفس الطريقة.`
+            )}
+          </p>
+        )}
+      </div>
+
       {/* View tabs (count = parts in stock in that view) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         {VIEW_TABS.map((tab) => {
@@ -383,7 +458,7 @@ export function CarStructureExplorer({
             const tone = zoneTone(stats);
             const listed = stats?.listed ?? 0;
             const colX = c.side === 'left' ? LEFT_COL_X : RIGHT_COL_X;
-            const label = lang === 'ar' ? hs.shortAr : hs.shortEn;
+            const label = zoneShortName(body, hs.key, hs.shortEn, hs.shortAr, lang);
             return (
               <g
                 key={hs.key}
@@ -392,7 +467,7 @@ export function CarStructureExplorer({
                 onMouseLeave={() => setHoveredKey(null)}
                 className="cursor-pointer"
               >
-                <title>{lang === 'ar' ? sub.name_ar : sub.name_en}</title>
+                <title>{zoneName(body, sub, lang)}</title>
 
                 {/* Pin on the part */}
                 {(isSelected || isHovered) && (
@@ -489,7 +564,7 @@ export function CarStructureExplorer({
                 >
                   {idx + 1}
                 </span>
-                <span className="font-semibold truncate">{lang === 'ar' ? sub.name_ar : sub.name_en}</span>
+                <span className="font-semibold truncate">{zoneName(body, sub, lang)}</span>
               </div>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums ${
@@ -515,7 +590,7 @@ export function CarStructureExplorer({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h4 className="text-xs font-extrabold text-white truncate">
-                {lang === 'ar' ? activeSubObj.name_ar : activeSubObj.name_en}
+                {zoneName(body, activeSubObj, lang)}
               </h4>
               <p className="text-[10px] text-slate-400">
                 {t(

@@ -52,11 +52,16 @@ export interface VehicleMake {
   name_ar: string;
 }
 
+/** Car Structure explorer drawing set for a vehicle model */
+export type BodyType = 'sedan' | 'suv' | 'pickup' | 'hatchback' | 'van';
+
 export interface VehicleModel {
   id: number;
   make_id: number;
   name_en: string;
   name_ar: string;
+  /** Empty = not set; the explorer then uses the sedan drawings */
+  body_type?: BodyType | null;
 }
 
 export interface PartSystem {

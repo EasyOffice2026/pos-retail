@@ -447,7 +447,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         ("exterior", "rer_taillight_l", "Tail Light LH", "أسطب خلفي يسار", "rear", "rer_taillight_l", 3),
         ("exterior", "rer_taillight_r", "Tail Light RH", "أسطب خلفي يمين", "rear", "rer_taillight_r", 4),
         ("exterior", "rer_bumper", "Rear Bumper", "الصدام الخلفي", "rear", "rer_bumper", 5),
-        ("engine", "rer_exhaust", "Exhaust Tail Pipe", "طرف الشكمان (الصالنصر)", "rear", "rer_exhaust", 6),
+        ("engine", "rer_exhaust", "Exhaust Tail Pipe", "طرف الشكمان (السلنسر)", "rear", "rer_exhaust", 6),
         # Left side view (LH)
         ("exterior", "lft_mirror", "Side Mirror LH", "مراية جانبية يسار", "left", "lft_mirror", 1),
         ("exterior", "lft_fender_front", "Front Fender LH", "رفرف أمامي يسار", "left", "lft_fender_front", 2),

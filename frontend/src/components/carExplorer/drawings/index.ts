@@ -1,9 +1,9 @@
 import type { BodyType, DiagramView } from '../../../types';
-import { CarDrawing, HOTSPOTS } from '../../carDiagram';
 import { DRAWN_BODIES, FALLBACK_BODY } from '../bodyType';
 import type { ViewDrawing, ZoneAnchor } from '../drawingTypes';
 import { artOnly } from './common';
 import { SEDAN } from './sedan';
+import { ENGINE_BAY, INTERIOR, UNDERBODY } from './shared';
 
 type ExteriorSet = { front: ViewDrawing; rear: ViewDrawing; left: ViewDrawing; right: ViewDrawing };
 
@@ -20,16 +20,6 @@ const GENERAL_ANCHORS: ZoneAnchor[] = [
   { zone: 'ext_rear_tail', anchor: [466, 124], shortEn: 'Rear & Taillights', shortAr: 'الخلفية والأسطبات' },
 ];
 
-function legacy(view: 'interior' | 'engine' | 'chassis'): ViewDrawing {
-  return {
-    under: [],
-    zones: [],
-    over: [],
-    art: <CarDrawing view={view} />,
-    anchors: HOTSPOTS[view].map((h) => ({ zone: h.key, anchor: [h.x, h.y], shortEn: h.shortEn, shortAr: h.shortAr })),
-  };
-}
-
 /** The drawing for one body type and view. Body types without drawings yet use the sedan. */
 export function getDrawing(body: BodyType, view: DiagramView): ViewDrawing {
   const ext = EXTERIOR[DRAWN_BODIES.includes(body) ? body : FALLBACK_BODY] ?? SEDAN;
@@ -41,9 +31,12 @@ export function getDrawing(body: BodyType, view: DiagramView): ViewDrawing {
       return ext[view];
     case 'exterior':
       return artOnly(ext.left, GENERAL_ANCHORS);
+    // Shared by all body types
     case 'interior':
+      return INTERIOR;
     case 'engine':
+      return ENGINE_BAY;
     case 'chassis':
-      return legacy(view);
+      return UNDERBODY;
   }
 }

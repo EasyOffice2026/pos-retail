@@ -113,17 +113,11 @@ export function CarCanvas({
           <stop offset="0%" stopColor="#24455f" />
           <stop offset="100%" stopColor="#0e1c2b" />
         </linearGradient>
-        {/* Used by the older art (interior, engine, underbody) */}
-        <linearGradient id="carBodyGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#334155" />
-          <stop offset="100%" stopColor="#1e293b" />
-        </linearGradient>
       </defs>
       <rect x="0" y="0" width={DIAGRAM_W} height={DIAGRAM_H} fill="url(#carGrid)" rx="10" />
 
       <g transform={drawingTransform(placement)}>
         <g transform={artTransform}>
-          {drawing.art && <g pointerEvents="none">{drawing.art}</g>}
           {drawing.under.map((d, i) => (
             <DecorPath key={`u${i}`} d={d} />
           ))}

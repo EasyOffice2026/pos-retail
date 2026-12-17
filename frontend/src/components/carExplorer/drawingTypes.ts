@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 /*
  * Car Structure drawings are DATA: SVG path strings in one local frame (LOCAL_W x LOCAL_H).
  * Canvas.tsx draws every view the same way, so all body types share one style.
@@ -80,6 +78,4 @@ export interface ViewDrawing {
   mirrored?: boolean;
   /** Scale and vertical offset in the outer frame (default: layout.ts DEFAULT_PLACEMENT) */
   placement?: { scale: number; offsetY: number };
-  /** Older hand-made art for views not yet redrawn as parts (drawn under everything). */
-  art?: ReactNode;
 }

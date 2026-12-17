@@ -55,12 +55,16 @@ class PartSystemCreate(BaseModel):
     sort_order: int = 20
 
 
+# Views of the interactive Car Structure diagram ("exterior" = the older general body view)
+DIAGRAM_VIEWS = ("front", "rear", "left", "right", "exterior", "interior", "engine", "chassis")
+
+
 class PartSubsystemCreate(BaseModel):
     part_system_id: int
     code: str
     name_en: str
     name_ar: str
-    diagram_view: str = "engine"  # exterior | interior | engine | chassis
+    diagram_view: str = "engine"  # one of DIAGRAM_VIEWS
     hotspot_key: str = ""
     sort_order: int = 20
 
@@ -402,7 +406,7 @@ def create_part_subsystem(
     code = body.code.strip().lower().replace(" ", "_")
     if not code or db.query(PartSubsystem).filter(PartSubsystem.code == code).first():
         raise HTTPException(status_code=400, detail="Part subsystem code invalid or already exists")
-    view = body.diagram_view if body.diagram_view in ("exterior", "interior", "engine", "chassis") else "engine"
+    view = body.diagram_view if body.diagram_view in DIAGRAM_VIEWS else "engine"
     sub = PartSubsystem(
         part_system_id=body.part_system_id,
         code=code,

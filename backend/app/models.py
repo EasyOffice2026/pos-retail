@@ -119,7 +119,7 @@ class PartSubsystem(Base):
     code = Column(String(48), unique=True, nullable=False, index=True)
     name_en = Column(String(100), nullable=False)
     name_ar = Column(String(100), nullable=False)
-    diagram_view = Column(String(24), nullable=False, default="engine", index=True)  # exterior | interior | engine | chassis
+    diagram_view = Column(String(24), nullable=False, default="engine", index=True)  # front | rear | left | right | exterior | interior | engine | chassis
     hotspot_key = Column(String(48), nullable=False, default="")
     sort_order = Column(Integer, default=0)
     is_active = Column(Boolean, default=True, nullable=False)

@@ -66,7 +66,8 @@ export interface PartSystem {
   name_ar: string;
 }
 
-export type DiagramView = 'exterior' | 'interior' | 'engine' | 'chassis';
+// 'exterior' = the older general body view; front/rear/left/right hold the finer body zones
+export type DiagramView = 'front' | 'rear' | 'left' | 'right' | 'exterior' | 'interior' | 'engine' | 'chassis';
 
 export interface PartSubsystem {
   id: number;

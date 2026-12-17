@@ -403,6 +403,36 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         ("brakes", "chs_brakes_rear", "Rear Brake Pads & Calipers", "فحمات وكليبرات خلفية", "chassis", "chs_brakes_rear", 4),
         ("chassis", "chs_steering_rack", "Steering Rack & Tie Rods", "دودة الدركسون والأذرعة", "chassis", "chs_steering_rack", 5),
         ("chassis", "chs_axles_wheels", "Axles, Hubs & Wheel Bearings", "العكوس والفلنجات والرمانات", "chassis", "chs_axles_wheels", 6),
+        # Finer body zones per side (added 2026-12; LH/RH = as seen from the driver's seat).
+        # Additive only: the coarse "exterior" zones above stay, so items already linked to them keep working.
+        # Front view
+        ("exterior", "frt_windshield", "Windshield & Wipers", "الزجاج الأمامي والمساحات", "front", "frt_windshield", 1),
+        ("exterior", "frt_hood", "Hood", "الكبوت", "front", "frt_hood", 2),
+        ("exterior", "frt_headlight_l", "Headlight LH", "شمعة أمامية يسار", "front", "frt_headlight_l", 3),
+        ("exterior", "frt_headlight_r", "Headlight RH", "شمعة أمامية يمين", "front", "frt_headlight_r", 4),
+        ("exterior", "frt_grille", "Front Grille", "الشبك الأمامي", "front", "frt_grille", 5),
+        ("exterior", "frt_fog_l", "Fog Lamp LH", "كشاف ضباب يسار", "front", "frt_fog_l", 6),
+        ("exterior", "frt_fog_r", "Fog Lamp RH", "كشاف ضباب يمين", "front", "frt_fog_r", 7),
+        ("exterior", "frt_bumper", "Front Bumper", "الصدام الأمامي", "front", "frt_bumper", 8),
+        # Rear view
+        ("exterior", "rer_glass", "Rear Glass & Wiper", "الزجاج الخلفي والمساحة", "rear", "rer_glass", 1),
+        ("exterior", "rer_trunk", "Trunk Lid / Tailgate", "غطاء الشنطة / الباب الخلفي", "rear", "rer_trunk", 2),
+        ("exterior", "rer_taillight_l", "Tail Light LH", "أسطب خلفي يسار", "rear", "rer_taillight_l", 3),
+        ("exterior", "rer_taillight_r", "Tail Light RH", "أسطب خلفي يمين", "rear", "rer_taillight_r", 4),
+        ("exterior", "rer_bumper", "Rear Bumper", "الصدام الخلفي", "rear", "rer_bumper", 5),
+        ("engine", "rer_exhaust", "Exhaust Tail Pipe", "طرف الشكمان (الصالنصر)", "rear", "rer_exhaust", 6),
+        # Left side view (LH)
+        ("exterior", "lft_mirror", "Side Mirror LH", "مراية جانبية يسار", "left", "lft_mirror", 1),
+        ("exterior", "lft_fender_front", "Front Fender LH", "رفرف أمامي يسار", "left", "lft_fender_front", 2),
+        ("exterior", "lft_door_front", "Front Door LH", "باب أمامي يسار", "left", "lft_door_front", 3),
+        ("exterior", "lft_door_rear", "Rear Door LH", "باب خلفي يسار", "left", "lft_door_rear", 4),
+        ("exterior", "lft_quarter", "Rear Fender / Quarter LH", "رفرف خلفي يسار", "left", "lft_quarter", 5),
+        # Right side view (RH)
+        ("exterior", "rgt_mirror", "Side Mirror RH", "مراية جانبية يمين", "right", "rgt_mirror", 1),
+        ("exterior", "rgt_fender_front", "Front Fender RH", "رفرف أمامي يمين", "right", "rgt_fender_front", 2),
+        ("exterior", "rgt_door_front", "Front Door RH", "باب أمامي يمين", "right", "rgt_door_front", 3),
+        ("exterior", "rgt_door_rear", "Rear Door RH", "باب خلفي يمين", "right", "rgt_door_rear", 4),
+        ("exterior", "rgt_quarter", "Rear Fender / Quarter RH", "رفرف خلفي يمين", "right", "rgt_quarter", 5),
     ]
     sub_map: dict[str, PartSubsystem] = {s.code: s for s in db.query(PartSubsystem).all()}
     for sys_code, code, en, ar, view, hotspot, order in subsystems_spec:
@@ -440,6 +470,10 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         "ELC-CMP-HYN": "eng_ac_compressor",
         "INT-SWC-FRD": "int_switches",
         "EXT-HDL-TLC": "ext_headlights",
+        "EXT-BMP-CAM": "frt_bumper",
+        "EXT-MIR-CAM-L": "lft_mirror",
+        "EXT-TL-LC-R": "rer_taillight_r",
+        "EXT-DR-PTL-FL": "lft_door_front",
     }
 
     if not backfill_demo_parts or db.query(ItemFitment).count() > 0:
@@ -540,6 +574,31 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             "LED Headlight Assembly (RH) - Land Cruiser 300", "شمعة أمامية LED يمين - لاندكروزر 300",
             "exterior", "81145-60P90", "oem", "F-01-1", "Koito Toyota", "Right Side LED", "pcs", 115000, 155000, 2, 3, 1,
             [("Toyota", "Land Cruiser", 2022, 2026)],
+        ),
+        # Demo parts for the finer front / side / rear body zones
+        (
+            "EXT-BMP-CAM", "629100000507",
+            "Front Bumper Cover - Camry", "صدام أمامي - كامري",
+            "exterior", "52119-06989", "oem", "F-02-1", "Toyota Genuine", "Primer", "pcs", 38000, 55000, 2, 3, 1,
+            [("Toyota", "Camry", 2021, 2024)],
+        ),
+        (
+            "EXT-MIR-CAM-L", "629100000508",
+            "Side Mirror Assembly LH - Camry", "مراية جانبية يسار - كامري",
+            "exterior", "87940-06J40", "oem", "F-04-2", "Toyota Genuine", "Heated + Signal", "pcs", 42000, 62000, 2, 1, 2,
+            [("Toyota", "Camry", 2018, 2024)],
+        ),
+        (
+            "EXT-TL-LC-R", "629100000509",
+            "Tail Light Assembly RH - Land Cruiser 300", "أسطب خلفي يمين - لاندكروزر 300",
+            "exterior", "81551-60K80", "oem", "F-05-1", "Koito Toyota", "LED", "pcs", 64000, 89000, 2, 4, 2,
+            [("Toyota", "Land Cruiser", 2022, 2026)],
+        ),
+        (
+            "EXT-DR-PTL-FL", "629100000510",
+            "Front Door Shell LH - Patrol Y62", "هيكل باب أمامي يسار - باترول",
+            "exterior", "H010A-1LBMA", "oem", "H-01-1", "Nissan Genuine", "Primer", "pcs", 120000, 165000, 1, 2, 1,
+            [("Nissan", "Patrol", 2019, 2026)],
         ),
     ]
     for sku, bc, en, ar, sys_code, oem, grade, bin_loc, brand, var, unit, cost, price, thresh, q1, q2, fits in extra_parts:

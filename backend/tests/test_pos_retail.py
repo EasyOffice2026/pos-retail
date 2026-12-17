@@ -341,3 +341,89 @@ def test_car_explorer_zone_stock_status_per_branch(client):
     assert plugs_out["stock_qty"] == 0
     assert plugs_out["is_low_stock"] is True
     assert zone_parts("eng_ignition_fuel", b2)["SPK-IRID-4"]["stock_qty"] == 3
+
+
+NEW_BODY_ZONES = {
+    "front": ["frt_windshield", "frt_hood", "frt_headlight_l", "frt_headlight_r", "frt_grille", "frt_fog_l", "frt_fog_r", "frt_bumper"],
+    "rear": ["rer_glass", "rer_trunk", "rer_taillight_l", "rer_taillight_r", "rer_bumper", "rer_exhaust"],
+    "left": ["lft_mirror", "lft_fender_front", "lft_door_front", "lft_door_rear", "lft_quarter"],
+    "right": ["rgt_mirror", "rgt_fender_front", "rgt_door_front", "rgt_door_rear", "rgt_quarter"],
+}
+OLD_EXTERIOR_ZONES = ["ext_headlights", "ext_grille_bumper", "ext_hood_fenders", "ext_mirrors_glass", "ext_rear_tail"]
+
+
+def test_finer_body_zones_per_view(client):
+    headers = _auth_header(client)
+    subs = client.get("/api/catalog/taxonomy", headers=headers).json()["part_subsystems"]
+    by_code = {s["code"]: s for s in subs}
+
+    # New zones exist in their own views, with both languages and a hotspot key
+    for view, codes in NEW_BODY_ZONES.items():
+        for code in codes:
+            s = by_code[code]
+            assert s["diagram_view"] == view
+            assert s["hotspot_key"] == code
+            assert s["name_en"] and s["name_ar"]
+        # API order inside a view = the diagram numbering, so it must follow the seed order
+        assert [s["code"] for s in subs if s["diagram_view"] == view] == codes
+
+    # Old coarse zones are untouched, so existing items stay linked
+    for code in OLD_EXTERIOR_ZONES:
+        assert by_code[code]["diagram_view"] == "exterior"
+
+    # Demo parts in the new zones, with stock per branch (mirror: 1 on shelf, threshold 2 -> low)
+    b1 = client.get("/api/branches", headers=headers).json()[0]["id"]
+    mirror_zone = by_code["lft_mirror"]["id"]
+    rows = client.get(f"/api/catalog/items?part_subsystem_id={mirror_zone}&branch_id={b1}", headers=headers).json()
+    mirror = next(r for r in rows if r["sku"] == "EXT-MIR-CAM-L")
+    assert mirror["stock_qty"] == 1
+    assert mirror["is_low_stock"] is True
+    assert mirror["part_subsystem_view"] == "left"
+
+    # New views are accepted when staff add a zone by hand
+    sys_id = next(s["part_system_id"] for s in subs if s["code"] == "frt_bumper")
+    created = client.post(
+        "/api/catalog/taxonomy/part-subsystems",
+        headers=headers,
+        json={"part_system_id": sys_id, "code": "frt_tow_hook", "name_en": "Tow Hook Cover", "name_ar": "غطاء خطاف السحب", "diagram_view": "front"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["diagram_view"] == "front"
+
+
+def test_seed_upgrades_an_old_database_without_breaking_links(tmp_path: Path):
+    """Simulate the live DB (no demo data) that only has the old zones, then restart = run the seed again."""
+    from app.models import Item, PartSubsystem
+    from app.seed import seed_automotive_taxonomy
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}", future=True)
+    Base.metadata.create_all(bind=eng)
+    Session = sessionmaker(bind=eng, future=True)
+    new_codes = [c for codes in NEW_BODY_ZONES.values() for c in codes]
+
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        # Make it look like the database from before this change
+        db.query(PartSubsystem).filter(PartSubsystem.code.in_(new_codes)).delete(synchronize_session=False)
+        old_zone = db.query(PartSubsystem).filter(PartSubsystem.code == "ext_hood_fenders").one()
+        item = Item(sku="REAL-DOOR-1", name_en="Door", name_ar="باب", part_subsystem_id=old_zone.id, part_system_id=old_zone.part_system_id)
+        db.add(item)
+        db.commit()
+        old_ids = {s.code: s.id for s in db.query(PartSubsystem).all()}
+        item_id = item.id
+
+    # Restart #1: new zones are added, nothing old changes
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        after = {s.code: s for s in db.query(PartSubsystem).all()}
+        assert set(new_codes) <= after.keys()
+        assert {c: after[c].id for c in old_ids} == old_ids
+        assert after["ext_hood_fenders"].diagram_view == "exterior"
+        assert db.get(Item, item_id).part_subsystem_id == old_ids["ext_hood_fenders"]
+        count = len(after)
+
+    # Restart #2: idempotent, no duplicates
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        assert db.query(PartSubsystem).count() == count
+    eng.dispose()

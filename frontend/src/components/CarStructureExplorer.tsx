@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Car, Check, Cog, Gauge, Layers, MapPin, Plus, RotateCcw, Wrench, X } from 'lucide-react';
+import { Car, CarFront, Check, Cog, Gauge, Layers, MapPin, Plus, RotateCcw, Shapes, Wrench, X } from 'lucide-react';
 import { formatKwd } from '../lib/api';
 import { t, trUnit } from '../lib/i18n';
 import {
@@ -11,6 +11,16 @@ import {
   zoneTone,
 } from '../lib/stock';
 import { CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
+import {
+  CarDrawing,
+  DIAGRAM_H,
+  DIAGRAM_W,
+  DRAWING_TRANSFORM,
+  HOTSPOTS,
+  LEFT_COL_X,
+  RIGHT_COL_X,
+  layoutCallouts,
+} from './carDiagram';
 import { FitmentFilterState, matchesFitmentFilter } from './FitmentFilterBar';
 
 interface Props {
@@ -49,56 +59,79 @@ function statusLabel(status: StockStatus, lang: Lang): string {
   return t(lang, 'Out of stock', 'غير متوفر');
 }
 
-interface HotspotCoord {
-  key: string;
-  x: number;
-  y: number;
-  labelX?: number;
-  labelY?: number;
-  shortEn: string;
-  shortAr: string;
-}
-
-const VIEW_TABS: { key: DiagramView; labelEn: string; labelAr: string; icon: typeof Car }[] = [
-  { key: 'exterior', labelEn: 'Exterior & Body', labelAr: 'الخارجية والبودي', icon: Car },
-  { key: 'interior', labelEn: 'Interior & Cabin', labelAr: 'المقصورة والداخلية', icon: Gauge },
-  { key: 'engine', labelEn: 'Engine Structure', labelAr: 'هيكل المحرك', icon: Cog },
-  { key: 'chassis', labelEn: 'Chassis, Gear & Brakes', labelAr: 'الشاصي والقير والفرامل', icon: Wrench },
+const VIEW_TABS: {
+  key: DiagramView;
+  labelEn: string;
+  labelAr: string;
+  icon: typeof Car;
+  captionEn: string;
+  captionAr: string;
+}[] = [
+  {
+    key: 'front',
+    labelEn: 'Front',
+    labelAr: 'الأمام',
+    icon: CarFront,
+    captionEn: 'Front view · LH / RH as seen from the driver seat',
+    captionAr: 'منظر أمامي · اليسار واليمين من مقعد السائق',
+  },
+  {
+    key: 'left',
+    labelEn: 'Left Side',
+    labelAr: 'الجانب الأيسر',
+    icon: Car,
+    captionEn: 'Left side (LH, driver side) · front of the car on the left',
+    captionAr: 'الجانب الأيسر (جهة السائق) · مقدمة السيارة على اليسار',
+  },
+  {
+    key: 'right',
+    labelEn: 'Right Side',
+    labelAr: 'الجانب الأيمن',
+    icon: Car,
+    captionEn: 'Right side (RH) · front of the car on the right',
+    captionAr: 'الجانب الأيمن · مقدمة السيارة على اليمين',
+  },
+  {
+    key: 'rear',
+    labelEn: 'Rear',
+    labelAr: 'الخلف',
+    icon: CarFront,
+    captionEn: 'Rear view · LH / RH as seen from the driver seat',
+    captionAr: 'منظر خلفي · اليسار واليمين من مقعد السائق',
+  },
+  {
+    key: 'interior',
+    labelEn: 'Interior & Cabin',
+    labelAr: 'المقصورة والداخلية',
+    icon: Gauge,
+    captionEn: 'Cabin seen from above',
+    captionAr: 'المقصورة من الأعلى',
+  },
+  {
+    key: 'engine',
+    labelEn: 'Engine',
+    labelAr: 'المحرك',
+    icon: Cog,
+    captionEn: 'Engine bay',
+    captionAr: 'حجرة المحرك',
+  },
+  {
+    key: 'chassis',
+    labelEn: 'Chassis, Gear & Brakes',
+    labelAr: 'الشاصي والقير والفرامل',
+    icon: Wrench,
+    captionEn: 'Underbody seen from below',
+    captionAr: 'أسفل السيارة',
+  },
+  {
+    key: 'exterior',
+    labelEn: 'Body – General',
+    labelAr: 'البودي – عام',
+    icon: Shapes,
+    captionEn: 'General body zones (older, wider groups)',
+    captionAr: 'أجزاء البودي العامة (مجموعات أوسع)',
+  },
 ];
-
-const HOTSPOTS: Record<DiagramView, HotspotCoord[]> = {
-  exterior: [
-    { key: 'ext_grille_bumper', x: 76, y: 162, shortEn: 'Grille / Bumper', shortAr: 'الشبك والصدام' },
-    { key: 'ext_headlights', x: 108, y: 124, shortEn: 'Headlights', shortAr: 'المصابيح' },
-    { key: 'ext_hood_fenders', x: 256, y: 138, shortEn: 'Hood & Doors', shortAr: 'الكبوت والأبواب' },
-    { key: 'ext_mirrors_glass', x: 224, y: 84, shortEn: 'Mirrors & Glass', shortAr: 'المرايا والزجاج' },
-    { key: 'ext_rear_tail', x: 438, y: 136, shortEn: 'Rear & Taillights', shortAr: 'الخلفية والأسطبات' },
-  ],
-  interior: [
-    { key: 'int_dashboard', x: 260, y: 66, shortEn: 'Dashboard', shortAr: 'الطبلون' },
-    { key: 'int_steering', x: 175, y: 84, shortEn: 'Steering / Airbag', shortAr: 'الدركسون' },
-    { key: 'int_ac_vents', x: 342, y: 86, shortEn: 'Cabin AC / Blower', shortAr: 'مكيف المقصورة' },
-    { key: 'int_switches', x: 112, y: 144, shortEn: 'Door Switches', shortAr: 'مفاتيح الأبواب' },
-    { key: 'int_seats_trim', x: 260, y: 168, shortEn: 'Seats & Console', shortAr: 'المقاعد والديكور' },
-  ],
-  engine: [
-    { key: 'eng_cooling', x: 260, y: 46, shortEn: 'Radiator & Cooling', shortAr: 'التبريد والرديتر' },
-    { key: 'eng_block_head', x: 260, y: 116, shortEn: 'Cylinder Head', shortAr: 'رأس المحرك' },
-    { key: 'eng_ignition_fuel', x: 260, y: 176, shortEn: 'Plugs & Coils', shortAr: 'البواجي والكويلات' },
-    { key: 'eng_oil_filters', x: 145, y: 158, shortEn: 'Oil & Filters', shortAr: 'الزيوت والفلاتر' },
-    { key: 'eng_belts_timing', x: 142, y: 82, shortEn: 'Belts & Intake', shortAr: 'السيور والهواء' },
-    { key: 'eng_electrical_start', x: 388, y: 82, shortEn: 'Battery & Alternator', shortAr: 'البطارية والدينمو' },
-    { key: 'eng_ac_compressor', x: 384, y: 162, shortEn: 'AC Compressor', shortAr: 'كمبروسر المكيف' },
-  ],
-  chassis: [
-    { key: 'chs_brakes_front', x: 120, y: 66, shortEn: 'Front Brakes', shortAr: 'فرامل أمامية' },
-    { key: 'chs_steering_rack', x: 156, y: 124, shortEn: 'Steering Rack', shortAr: 'دودة الدركسون' },
-    { key: 'chs_suspension', x: 132, y: 184, shortEn: 'Suspension / Arms', shortAr: 'المقصات والتعليق' },
-    { key: 'chs_transmission', x: 262, y: 124, shortEn: 'Gearbox / Trans.', shortAr: 'القير وناقل الحركة' },
-    { key: 'chs_axles_wheels', x: 374, y: 124, shortEn: 'Axles & Hubs', shortAr: 'العكوس والفلنجات' },
-    { key: 'chs_brakes_rear', x: 404, y: 184, shortEn: 'Rear Brakes', shortAr: 'فرامل خلفية' },
-  ],
-};
 
 export function CarStructureExplorer({
   lang,
@@ -114,7 +147,7 @@ export function CarStructureExplorer({
     [taxonomy, fitFilter.partSubsystemId]
   );
 
-  const [view, setView] = useState<DiagramView>(activeSubObj?.diagram_view ?? 'exterior');
+  const [view, setView] = useState<DiagramView>(activeSubObj?.diagram_view ?? 'front');
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   // Vehicle-only filter (ignoring system/subsystem) so hotspot part counts reflect selected car/year
@@ -148,7 +181,7 @@ export function CarStructureExplorer({
   }, [taxonomy]);
 
   const countsByView = useMemo(() => {
-    const map: Record<DiagramView, number> = { exterior: 0, interior: 0, engine: 0, chassis: 0 };
+    const map = Object.fromEntries(VIEW_TABS.map((tab) => [tab.key, 0])) as Record<DiagramView, number>;
     for (const sub of taxonomy?.part_subsystems ?? []) {
       map[sub.diagram_view] = (map[sub.diagram_view] ?? 0) + (statsBySubsystemId[sub.id]?.inStock ?? 0);
     }
@@ -209,7 +242,14 @@ export function CarStructureExplorer({
 
   if (!taxonomy) return null;
 
-  const currentHotspots = HOTSPOTS[view];
+  const currentHotspots = HOTSPOTS[view] ?? [];
+  const currentTab = VIEW_TABS.find((tab) => tab.key === view);
+  // Only pins whose zone exists in this view of the taxonomy (inactive or missing zones are hidden)
+  const visibleHotspots = currentHotspots.filter((hs) => {
+    const sub = subsystemsByKey[hs.key];
+    return sub && sub.diagram_view === view && numberByKey[hs.key] !== undefined;
+  });
+  const callouts = layoutCallouts(visibleHotspots);
 
   return (
     <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-2xl p-3.5 shadow-lg ring-1 ring-slate-700/80 space-y-3">
@@ -220,14 +260,14 @@ export function CarStructureExplorer({
             <Layers className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-xs font-extrabold tracking-tight text-white">
+            <h3 className="text-sm font-extrabold tracking-tight text-white">
               {t(lang, 'Interactive Car Structure', 'هيكل السيارة التفاعلي')}
             </h3>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-[11px] text-slate-400">
               {t(
                 lang,
-                'Click any zone on the car, cabin, engine, or chassis to filter matching parts',
-                'اضغط على أي جزء في الهيكل أو المقصورة أو المحرك أو الشاصي لتصفية القطع المطابقة'
+                'Pick a view, then click a part of the car to see its parts and stock',
+                'اختر منظراً ثم اضغط على أي جزء من السيارة لعرض قطعه والمخزون'
               )}
             </p>
           </div>
@@ -256,7 +296,7 @@ export function CarStructureExplorer({
         </div>
       </div>
 
-      {/* 4 Structure View Tabs */}
+      {/* View tabs (count = parts in stock in that view) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
         {VIEW_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -289,318 +329,184 @@ export function CarStructureExplorer({
         })}
       </div>
 
-      {/* Interactive SVG Diagram + Clickable Sub-Assembly List */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        {/* Left/Main: Interactive SVG Schematic */}
-        <div className="lg:col-span-7 bg-slate-950/70 rounded-xl ring-1 ring-slate-800 p-2.5 flex flex-col justify-between relative overflow-hidden">
-          <svg
-            viewBox="0 0 520 235"
-            className="w-full h-52 sm:h-56 select-none"
-            role="img"
-            aria-label={t(lang, 'Car structure diagram', 'مخطط هيكل السيارة')}
-          >
-            <defs>
-              <pattern id="carGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-                <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e293b" strokeWidth="0.7" />
-              </pattern>
-              <linearGradient id="carBodyGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#334155" />
-                <stop offset="100%" stopColor="#1e293b" />
-              </linearGradient>
-            </defs>
-            <rect x="0" y="0" width="520" height="235" fill="url(#carGrid)" rx="10" />
+      {/* Interactive SVG diagram: drawing in the middle, labels in two columns joined by leader lines */}
+      <div className="bg-slate-950/70 rounded-xl ring-1 ring-slate-800 p-2 overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${DIAGRAM_W} ${DIAGRAM_H}`}
+          className="w-full h-auto min-w-[640px] select-none"
+          style={{ direction: 'ltr' }}
+          role="img"
+          aria-label={t(lang, 'Car structure diagram', 'مخطط هيكل السيارة')}
+        >
+          <defs>
+            <pattern id="carGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e293b" strokeWidth="0.7" />
+            </pattern>
+            <linearGradient id="carBodyGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#1e293b" />
+            </linearGradient>
+          </defs>
+          <rect x="0" y="0" width={DIAGRAM_W} height={DIAGRAM_H} fill="url(#carGrid)" rx="10" />
 
-            {/* VIEW 1: EXTERIOR SIDE PROFILE */}
-            {view === 'exterior' && (
-              <g>
-                {/* Ground shadow */}
-                <ellipse cx="260" cy="198" rx="205" ry="10" fill="#0f172a" />
-                {/* Car Body Silhouette */}
-                <path
-                  d="M 65 162 L 72 134 C 78 118 102 110 144 105 L 194 68 C 212 56 244 52 292 52 L 352 54 C 384 56 410 76 434 104 L 456 112 C 466 116 470 128 468 148 L 464 166 L 424 168 A 34 34 0 0 0 356 168 L 166 168 A 34 34 0 0 0 98 168 Z"
-                  fill="url(#carBodyGrad)"
-                  stroke="#64748b"
-                  strokeWidth="2.2"
-                />
-                {/* Windshield & Side Windows */}
-                <path
-                  d="M 164 104 L 204 72 C 218 62 242 60 284 60 L 284 104 Z"
-                  fill="#0f172a"
-                  stroke="#38bdf8"
-                  strokeWidth="1.4"
-                  opacity="0.85"
-                />
-                <path
-                  d="M 294 60 L 348 62 C 374 64 394 80 412 104 L 294 104 Z"
-                  fill="#0f172a"
-                  stroke="#38bdf8"
-                  strokeWidth="1.4"
-                  opacity="0.85"
-                />
-                {/* Door seam & handle */}
-                <line x1="288" y1="104" x2="288" y2="164" stroke="#475569" strokeWidth="1.5" />
-                <line x1="176" y1="106" x2="176" y2="164" stroke="#475569" strokeWidth="1.2" />
-                <rect x="248" y="118" width="22" height="5" rx="2.5" fill="#94a3b8" />
-                <rect x="336" y="118" width="22" height="5" rx="2.5" fill="#94a3b8" />
-                {/* Headlight & Taillight */}
-                <path d="M 76 130 L 116 122 L 108 138 L 74 140 Z" fill="#fef08a" opacity="0.9" />
-                <path d="M 442 114 L 466 120 L 466 138 L 440 136 Z" fill="#f87171" opacity="0.9" />
-                {/* Grille */}
-                <rect x="64" y="142" width="16" height="22" rx="4" fill="#0f172a" stroke="#94a3b8" strokeWidth="1.2" />
-                {/* Wheels */}
-                <g>
-                  <circle cx="132" cy="168" r="28" fill="#0f172a" stroke="#94a3b8" strokeWidth="3" />
-                  <circle cx="132" cy="168" r="15" fill="#334155" stroke="#cbd5e1" strokeWidth="1.5" />
-                  <circle cx="132" cy="168" r="5" fill="#94a3b8" />
-                  <circle cx="390" cy="168" r="28" fill="#0f172a" stroke="#94a3b8" strokeWidth="3" />
-                  <circle cx="390" cy="168" r="15" fill="#334155" stroke="#cbd5e1" strokeWidth="1.5" />
-                  <circle cx="390" cy="168" r="5" fill="#94a3b8" />
-                </g>
-              </g>
-            )}
+          <g transform={DRAWING_TRANSFORM}>
+            <CarDrawing view={view} />
+          </g>
 
-            {/* VIEW 2: INTERIOR CABIN TOP-DOWN */}
-            {view === 'interior' && (
-              <g>
-                {/* Outer cabin frame */}
-                <rect x="92" y="24" width="336" height="190" rx="46" fill="url(#carBodyGrad)" stroke="#64748b" strokeWidth="2.2" />
-                {/* Windshield curve */}
-                <path d="M 122 50 Q 260 28 398 50 L 386 72 Q 260 54 134 72 Z" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.4" />
-                {/* Dashboard bar */}
-                <rect x="128" y="64" width="264" height="28" rx="8" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.5" />
-                {/* Steering wheel */}
-                <circle cx="176" cy="96" r="18" fill="none" stroke="#e2e8f0" strokeWidth="4" />
-                <circle cx="176" cy="96" r="6" fill="#475569" />
-                {/* Center infotainment & AC console */}
-                <rect x="234" y="72" width="52" height="110" rx="8" fill="#0f172a" stroke="#475569" strokeWidth="1.5" />
-                <rect x="242" y="78" width="36" height="22" rx="4" fill="#1d4ed8" opacity="0.6" />
-                {/* Front Seats */}
-                <rect x="142" y="126" width="66" height="66" rx="14" fill="#334155" stroke="#94a3b8" strokeWidth="1.5" />
-                <rect x="312" y="126" width="66" height="66" rx="14" fill="#334155" stroke="#94a3b8" strokeWidth="1.5" />
-                {/* Door switch panels */}
-                <rect x="98" y="116" width="16" height="58" rx="5" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.2" />
-                <rect x="406" y="116" width="16" height="58" rx="5" fill="#0f172a" stroke="#38bdf8" strokeWidth="1.2" />
-              </g>
-            )}
-
-            {/* VIEW 3: ENGINE STRUCTURE EXPLODED */}
-            {view === 'engine' && (
-              <g>
-                {/* Engine Bay Outline */}
-                <rect x="64" y="20" width="392" height="195" rx="20" fill="#0f172a" stroke="#475569" strokeWidth="2" strokeDasharray="6 4" />
-                {/* Radiator / Cooling top */}
-                <rect x="150" y="30" width="220" height="28" rx="6" fill="#1e3a5f" stroke="#38bdf8" strokeWidth="1.8" />
-                <line x1="165" y1="38" x2="355" y2="38" stroke="#38bdf8" strokeWidth="1" opacity="0.6" />
-                <line x1="165" y1="46" x2="355" y2="46" stroke="#38bdf8" strokeWidth="1" opacity="0.6" />
-                {/* Main Engine Block & Cylinder Head */}
-                <rect x="196" y="76" width="128" height="84" rx="12" fill="url(#carBodyGrad)" stroke="#cbd5e1" strokeWidth="2.2" />
-                {/* 4 Cylinders / Coils */}
-                {[214, 240, 266, 292].map((cx) => (
-                  <g key={cx}>
-                    <circle cx={cx} cy="118" r="10" fill="#0f172a" stroke="#94a3b8" strokeWidth="1.5" />
-                    <circle cx={cx} cy="118" r="3.5" fill="#f59e0b" />
-                  </g>
-                ))}
-                {/* Belts & Air Intake (Left) */}
-                <rect x="86" y="56" width="84" height="52" rx="10" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.6" />
-                <circle cx="114" cy="82" r="12" fill="none" stroke="#cbd5e1" strokeWidth="2" />
-                <circle cx="148" cy="82" r="8" fill="none" stroke="#cbd5e1" strokeWidth="2" />
-                {/* Oil Filter & Sump (Bottom Left) */}
-                <rect x="92" y="132" width="76" height="54" rx="10" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.6" />
-                {/* Battery & Alternator (Top Right) */}
-                <rect x="350" y="56" width="84" height="52" rx="8" fill="#1e293b" stroke="#ef4444" strokeWidth="1.6" />
-                <text x="372" y="88" fill="#f87171" fontSize="14" fontWeight="bold">+</text>
-                <text x="406" y="88" fill="#94a3b8" fontSize="14" fontWeight="bold">-</text>
-                {/* AC Compressor (Bottom Right) */}
-                <rect x="348" y="134" width="84" height="52" rx="10" fill="#1e293b" stroke="#38bdf8" strokeWidth="1.6" />
-                {/* Ignition / Fuel Rail (Bottom Center) */}
-                <rect x="196" y="172" width="128" height="28" rx="6" fill="#1e293b" stroke="#a78bfa" strokeWidth="1.6" />
-                {/* Coolant hoses */}
-                <path d="M 225 58 L 225 76 M 295 58 L 295 76" stroke="#38bdf8" strokeWidth="3" />
-              </g>
-            )}
-
-            {/* VIEW 4: CHASSIS, GEAR & BRAKES X-RAY */}
-            {view === 'chassis' && (
-              <g>
-                {/* Car Ghost Outline */}
-                <rect x="78" y="34" width="364" height="168" rx="44" fill="none" stroke="#334155" strokeWidth="2" strokeDasharray="5 4" />
-                {/* Frame Rails */}
-                <line x1="120" y1="84" x2="404" y2="84" stroke="#64748b" strokeWidth="5" strokeLinecap="round" />
-                <line x1="120" y1="152" x2="404" y2="152" stroke="#64748b" strokeWidth="5" strokeLinecap="round" />
-                {/* Front & Rear Axles */}
-                <line x1="128" y1="54" x2="128" y2="184" stroke="#94a3b8" strokeWidth="6" />
-                <line x1="396" y1="54" x2="396" y2="184" stroke="#94a3b8" strokeWidth="6" />
-                {/* Driveshaft */}
-                <line x1="168" y1="118" x2="396" y2="118" stroke="#cbd5e1" strokeWidth="6" />
-                {/* Gearbox / Transmission center */}
-                <rect x="220" y="96" width="88" height="44" rx="10" fill="url(#carBodyGrad)" stroke="#38bdf8" strokeWidth="2" />
-                {/* Steering Rack */}
-                <rect x="144" y="88" width="20" height="60" rx="5" fill="#334155" stroke="#f59e0b" strokeWidth="1.6" />
-                {/* Rear Differential */}
-                <circle cx="384" cy="118" r="18" fill="#1e293b" stroke="#94a3b8" strokeWidth="2" />
-                {/* 4 Wheels + Brake Rotors */}
-                {[
-                  [128, 52],
-                  [128, 184],
-                  [396, 52],
-                  [396, 184],
-                ].map(([wx, wy], i) => (
-                  <g key={i}>
-                    <rect x={wx - 24} y={wy - 12} width="48" height="24" rx="7" fill="#0f172a" stroke="#94a3b8" strokeWidth="2" />
-                    <circle cx={wx} cy={wy} r="7" fill="#ef4444" opacity="0.85" />
-                  </g>
-                ))}
-              </g>
-            )}
-
-            {/* INTERACTIVE HOTSPOT PINS */}
-            {currentHotspots.map((hs) => {
-              const sub = subsystemsByKey[hs.key];
-              const pinNumber = numberByKey[hs.key];
-              if (!sub || pinNumber === undefined) return null;
-              const isSelected = fitFilter.partSubsystemId === sub.id;
-              const isHovered = hoveredKey === hs.key;
-              const stats = statsBySubsystemId[sub.id];
-              const tone = zoneTone(stats);
-              const listed = stats?.listed ?? 0;
-              return (
-                <g
-                  key={hs.key}
-                  onClick={() => selectSubsystem(sub)}
-                  onMouseEnter={() => setHoveredKey(hs.key)}
-                  onMouseLeave={() => setHoveredKey(null)}
-                  className="cursor-pointer"
-                >
-                  {/* Outer pulse ring when active/hovered */}
-                  {(isSelected || isHovered) && (
-                    <circle
-                      cx={hs.x}
-                      cy={hs.y}
-                      r="20"
-                      fill={isSelected ? '#3b82f6' : '#38bdf8'}
-                      opacity="0.28"
-                    />
-                  )}
-                  <circle
-                    cx={hs.x}
-                    cy={hs.y}
-                    r="13"
-                    fill={isSelected ? '#2563eb' : listed > 0 ? '#0f172a' : '#1e293b'}
-                    stroke={isSelected ? '#93c5fd' : isHovered ? '#38bdf8' : listed > 0 ? '#38bdf8' : '#64748b'}
-                    strokeWidth={isSelected ? 2.8 : 2}
-                  />
-                  <text
-                    x={hs.x}
-                    y={hs.y + 4}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="10"
-                    fontWeight="bold"
-                  >
-                    {pinNumber}
-                  </text>
-                  {/* In-stock Pill: number of parts on the shelf; green = all fine, amber = some low/out, red = none */}
-                  {tone !== 'none' && (
-                    <g>
-                      <title>
-                        {t(
-                          lang,
-                          `${stats?.inStock ?? 0} of ${listed} parts in stock`,
-                          `${stats?.inStock ?? 0} من ${listed} قطعة متوفرة`
-                        )}
-                      </title>
-                      <circle cx={hs.x + 12} cy={hs.y - 10} r="8" fill={TONE_FILL[tone]} stroke="#0f172a" strokeWidth="1.5" />
-                      <text
-                        x={hs.x + 12}
-                        y={hs.y - 7}
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize="8.5"
-                        fontWeight="bold"
-                      >
-                        {stats?.inStock ?? 0}
-                      </text>
-                    </g>
-                  )}
-                  {/* Short Caption Pill */}
-                  <rect
-                    x={hs.x - 46}
-                    y={hs.y + 16}
-                    width="92"
-                    height="16"
-                    rx="5"
-                    fill={isSelected ? '#1d4ed8' : '#0f172a'}
-                    opacity="0.92"
-                    stroke={isSelected ? '#60a5fa' : '#334155'}
-                    strokeWidth="0.9"
-                  />
-                  <text
-                    x={hs.x}
-                    y={hs.y + 27}
-                    textAnchor="middle"
-                    fill="#f8fafc"
-                    fontSize="8.5"
-                    fontWeight="600"
-                  >
-                    {lang === 'ar' ? hs.shortAr : hs.shortEn}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-
-        {/* Right: Synchronized Sub-Assembly List */}
-        <div className="lg:col-span-5 flex flex-col gap-1.5 max-h-60 overflow-y-auto pe-0.5">
-          {viewSubsystems.map((sub, idx) => {
-            const hsKey = sub.hotspot_key || sub.code;
-            const isSelected = fitFilter.partSubsystemId === sub.id;
-            const isHovered = hoveredKey === hsKey;
-            const stats = statsBySubsystemId[sub.id];
-            const tone = zoneTone(stats);
+          {/* Leader lines (under the pins) */}
+          {visibleHotspots.map((hs) => {
+            const c = callouts[hs.key];
+            const sub = subsystemsByKey[hs.key];
+            const active = fitFilter.partSubsystemId === sub.id || hoveredKey === hs.key;
+            const endX = c.side === 'left' ? LEFT_COL_X + 11 : RIGHT_COL_X - 11;
             return (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => selectSubsystem(sub)}
-                onMouseEnter={() => setHoveredKey(hsKey)}
-                onMouseLeave={() => setHoveredKey(null)}
-                className={`w-full text-start px-3 py-2 rounded-xl flex items-center justify-between gap-2 transition-all text-xs ${
-                  isSelected
-                    ? 'bg-blue-600 text-white ring-1 ring-blue-400 shadow-sm'
-                    : isHovered
-                      ? 'bg-slate-800 text-white ring-1 ring-sky-400/50'
-                      : 'bg-slate-800/60 text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
-                      isSelected ? 'bg-white text-blue-700' : 'bg-slate-700 text-slate-200'
-                    }`}
-                  >
-                    {idx + 1}
-                  </span>
-                  <span className="font-semibold truncate">{lang === 'ar' ? sub.name_ar : sub.name_en}</span>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums ${
-                    isSelected && tone !== 'none' ? 'bg-white/20 text-white' : TONE_CHIP[tone]
-                  }`}
-                >
-                  {tone === 'none'
-                    ? t(lang, 'No parts', 'لا توجد قطع')
-                    : t(
-                        lang,
-                        `${stats!.inStock}/${stats!.listed} in stock${stats!.low ? ` · ${stats!.low} low` : ''}`,
-                        `${stats!.inStock}/${stats!.listed} متوفرة${stats!.low ? ` · ${stats!.low} منخفضة` : ''}`
-                      )}
-                </span>
-              </button>
+              <line
+                key={`line-${hs.key}`}
+                x1={c.pinX}
+                y1={c.pinY}
+                x2={endX}
+                y2={c.labelY}
+                stroke={active ? '#60a5fa' : '#475569'}
+                strokeWidth={active ? 2 : 1.2}
+              />
             );
           })}
-        </div>
+
+          {/* Pins on the car + labels in the side columns */}
+          {visibleHotspots.map((hs) => {
+            const sub = subsystemsByKey[hs.key];
+            const c = callouts[hs.key];
+            const pinNumber = numberByKey[hs.key];
+            const isSelected = fitFilter.partSubsystemId === sub.id;
+            const isHovered = hoveredKey === hs.key;
+            const stats = statsBySubsystemId[sub.id];
+            const tone = zoneTone(stats);
+            const listed = stats?.listed ?? 0;
+            const colX = c.side === 'left' ? LEFT_COL_X : RIGHT_COL_X;
+            const label = lang === 'ar' ? hs.shortAr : hs.shortEn;
+            return (
+              <g
+                key={hs.key}
+                onClick={() => selectSubsystem(sub)}
+                onMouseEnter={() => setHoveredKey(hs.key)}
+                onMouseLeave={() => setHoveredKey(null)}
+                className="cursor-pointer"
+              >
+                <title>{lang === 'ar' ? sub.name_ar : sub.name_en}</title>
+
+                {/* Pin on the part */}
+                {(isSelected || isHovered) && (
+                  <circle cx={c.pinX} cy={c.pinY} r="22" fill={isSelected ? '#3b82f6' : '#38bdf8'} opacity="0.28" />
+                )}
+                <circle
+                  cx={c.pinX}
+                  cy={c.pinY}
+                  r="14"
+                  fill={isSelected ? '#2563eb' : listed > 0 ? '#0f172a' : '#1e293b'}
+                  stroke={isSelected ? '#93c5fd' : isHovered ? '#38bdf8' : listed > 0 ? '#38bdf8' : '#64748b'}
+                  strokeWidth={isSelected ? 3 : 2}
+                />
+                <text x={c.pinX} y={c.pinY + 4.5} textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="bold">
+                  {pinNumber}
+                </text>
+
+                {/* In-stock badge: number of parts on the shelf; green = all fine, amber = some low/out, red = none */}
+                {tone !== 'none' && (
+                  <g>
+                    <circle cx={c.pinX + 14} cy={c.pinY - 12} r="9.5" fill={TONE_FILL[tone]} stroke="#0f172a" strokeWidth="1.5" />
+                    <text x={c.pinX + 14} y={c.pinY - 8.5} textAnchor="middle" fill="#ffffff" fontSize="10.5" fontWeight="bold">
+                      {stats?.inStock ?? 0}
+                    </text>
+                  </g>
+                )}
+
+                {/* Label row in the side column: number circle + short name */}
+                <circle
+                  cx={colX}
+                  cy={c.labelY}
+                  r="11"
+                  fill={isSelected ? '#2563eb' : '#0f172a'}
+                  stroke={isSelected || isHovered ? '#60a5fa' : '#475569'}
+                  strokeWidth="1.5"
+                />
+                <text x={colX} y={c.labelY + 4} textAnchor="middle" fill="#ffffff" fontSize="11.5" fontWeight="bold">
+                  {pinNumber}
+                </text>
+                <text
+                  x={c.side === 'left' ? colX - 18 : colX + 18}
+                  y={c.labelY + 5}
+                  textAnchor={c.side === 'left' ? 'end' : 'start'}
+                  fill={isSelected ? '#93c5fd' : isHovered ? '#ffffff' : '#e2e8f0'}
+                  fontSize="14.5"
+                  fontWeight="600"
+                  stroke="#0b1220"
+                  strokeWidth="4"
+                  paintOrder="stroke"
+                  strokeLinejoin="round"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+
+          {currentTab && (
+            <text x={DIAGRAM_W / 2} y={DIAGRAM_H - 10} textAnchor="middle" fill="#94a3b8" fontSize="12">
+              {lang === 'ar' ? currentTab.captionAr : currentTab.captionEn}
+            </text>
+          )}
+        </svg>
+      </div>
+
+      {/* Zone list (same numbers as the diagram) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1.5">
+        {viewSubsystems.map((sub, idx) => {
+          const hsKey = sub.hotspot_key || sub.code;
+          const isSelected = fitFilter.partSubsystemId === sub.id;
+          const isHovered = hoveredKey === hsKey;
+          const stats = statsBySubsystemId[sub.id];
+          const tone = zoneTone(stats);
+          return (
+            <button
+              key={sub.id}
+              type="button"
+              onClick={() => selectSubsystem(sub)}
+              onMouseEnter={() => setHoveredKey(hsKey)}
+              onMouseLeave={() => setHoveredKey(null)}
+              className={`w-full text-start px-3 py-2 rounded-xl flex items-center justify-between gap-2 transition-all text-xs ${
+                isSelected
+                  ? 'bg-blue-600 text-white ring-1 ring-blue-400 shadow-sm'
+                  : isHovered
+                    ? 'bg-slate-800 text-white ring-1 ring-sky-400/50'
+                    : 'bg-slate-800/60 text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                    isSelected ? 'bg-white text-blue-700' : 'bg-slate-700 text-slate-200'
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+                <span className="font-semibold truncate">{lang === 'ar' ? sub.name_ar : sub.name_en}</span>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums ${
+                  isSelected && tone !== 'none' ? 'bg-white/20 text-white' : TONE_CHIP[tone]
+                }`}
+              >
+                {tone === 'none'
+                  ? t(lang, 'No parts', 'لا توجد قطع')
+                  : t(
+                      lang,
+                      `${stats!.inStock}/${stats!.listed} in stock${stats!.low ? ` · ${stats!.low} low` : ''}`,
+                      `${stats!.inStock}/${stats!.listed} متوفرة${stats!.low ? ` · ${stats!.low} منخفضة` : ''}`
+                    )}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Parts panel for the selected zone: stock status, qty, price, shelf, OEM, add to sale */}

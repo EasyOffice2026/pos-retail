@@ -297,3 +297,47 @@ def test_automotive_taxonomy_and_bidirectional_fitment(client):
     ext_head = next(s for s in subs if s["code"] == "ext_headlights")
     ext_stock = client.get(f"/api/inventory/stock?part_subsystem_id={ext_head['id']}", headers=headers).json()
     assert any(i["sku"] == "EXT-HDL-TLC" for i in ext_stock)
+
+
+def test_car_explorer_zone_stock_status_per_branch(client):
+    """The Car Structure parts panel reads stock_qty / is_low_stock / low_stock_threshold per zone and branch."""
+    headers = _auth_header(client)
+    branches = client.get("/api/branches", headers=headers).json()
+    b1, b2 = branches[0]["id"], branches[1]["id"]
+    subs = {s["code"]: s for s in client.get("/api/catalog/taxonomy", headers=headers).json()["part_subsystems"]}
+
+    def zone_parts(code: str, branch_id: int) -> dict[str, dict]:
+        rows = client.get(
+            f"/api/catalog/items?item_type=part&part_subsystem_id={subs[code]['id']}&branch_id={branch_id}",
+            headers=headers,
+        ).json()
+        assert rows, f"zone {code} has no parts"
+        assert all(r["part_subsystem_id"] == subs[code]["id"] for r in rows)
+        return {r["sku"]: r for r in rows}
+
+    # In stock: front brake pads, 14 at branch 1 (threshold 5), 6 at branch 2
+    pads_b1 = zone_parts("chs_brakes_front", b1)["BRK-PAD-FRT"]
+    assert pads_b1["stock_qty"] == 14
+    assert pads_b1["is_low_stock"] is False
+    assert pads_b1["shelf_location"] == "B-01-1"
+    assert pads_b1["oem_number"] == "04465-33480"
+    assert pads_b1["price_fils"] == 18500
+    assert zone_parts("chs_brakes_front", b2)["BRK-PAD-FRT"]["stock_qty"] == 6
+
+    # Low: spark plugs, 4 at branch 1 with threshold 6
+    plugs = zone_parts("eng_ignition_fuel", b1)["SPK-IRID-4"]
+    assert plugs["stock_qty"] == 4
+    assert plugs["low_stock_threshold"] == 6
+    assert plugs["is_low_stock"] is True
+
+    # Out of stock: take all spark plugs off the shelf at branch 1; branch 2 keeps its 3
+    adj = client.post(
+        "/api/inventory/adjust",
+        headers=headers,
+        json={"branch_id": b1, "item_id": plugs["id"], "qty_delta": -4, "notes": "test: empty shelf"},
+    )
+    assert adj.status_code == 200, adj.text
+    plugs_out = zone_parts("eng_ignition_fuel", b1)["SPK-IRID-4"]
+    assert plugs_out["stock_qty"] == 0
+    assert plugs_out["is_low_stock"] is True
+    assert zone_parts("eng_ignition_fuel", b2)["SPK-IRID-4"]["stock_qty"] == 3

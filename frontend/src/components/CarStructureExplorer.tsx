@@ -1,6 +1,15 @@
-import { useMemo, useState } from 'react';
-import { Car, Cog, Gauge, Layers, RotateCcw, Wrench, X } from 'lucide-react';
-import { t } from '../lib/i18n';
+import { useEffect, useMemo, useState } from 'react';
+import { Car, Check, Cog, Gauge, Layers, MapPin, Plus, RotateCcw, Wrench, X } from 'lucide-react';
+import { formatKwd } from '../lib/api';
+import { t, trUnit } from '../lib/i18n';
+import {
+  StockStatus,
+  ZoneStockSummary,
+  addToZoneSummary,
+  emptyZoneSummary,
+  stockStatus,
+  zoneTone,
+} from '../lib/stock';
 import { CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
 import { FitmentFilterState, matchesFitmentFilter } from './FitmentFilterBar';
 
@@ -11,6 +20,33 @@ interface Props {
   fitFilter: FitmentFilterState;
   onChangeFilter: (next: FitmentFilterState) => void;
   onClose?: () => void;
+  /** When given (POS terminal), each part in the zone panel gets an "Add to sale" button. */
+  onAddToSale?: (item: CatalogItem) => void;
+}
+
+const STATUS_ORDER: Record<StockStatus, number> = { in: 0, low: 1, out: 2 };
+
+const STATUS_CHIP: Record<StockStatus, string> = {
+  in: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
+  low: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30',
+  out: 'bg-red-500/15 text-red-300 ring-1 ring-red-500/30',
+};
+
+// Pin badge colours per zone tone (SVG fills)
+const TONE_FILL = { ok: '#10b981', warn: '#f59e0b', out: '#ef4444' } as const;
+
+// List badge classes per zone tone
+const TONE_CHIP = {
+  none: 'bg-slate-700/70 text-slate-400',
+  out: 'bg-red-500/20 text-red-300',
+  warn: 'bg-amber-500/20 text-amber-300',
+  ok: 'bg-emerald-500/20 text-emerald-300',
+} as const;
+
+function statusLabel(status: StockStatus, lang: Lang): string {
+  if (status === 'in') return t(lang, 'In stock', 'متوفر');
+  if (status === 'low') return t(lang, 'Low', 'منخفض');
+  return t(lang, 'Out of stock', 'غير متوفر');
 }
 
 interface HotspotCoord {
@@ -71,6 +107,7 @@ export function CarStructureExplorer({
   fitFilter,
   onChangeFilter,
   onClose,
+  onAddToSale,
 }: Props) {
   const activeSubObj = useMemo(
     () => taxonomy?.part_subsystems?.find((s) => s.id === fitFilter.partSubsystemId) ?? null,
@@ -90,11 +127,13 @@ export function CarStructureExplorer({
     return items.filter((it) => it.item_type === 'part' && matchesFitmentFilter(it, vehicleOnly, taxonomy));
   }, [items, fitFilter, taxonomy]);
 
-  const countsBySubsystemId = useMemo(() => {
-    const map: Record<number, number> = {};
+  // Per zone: how many parts are listed, and how many are actually on the shelf (branch stock)
+  const statsBySubsystemId = useMemo(() => {
+    const map: Record<number, ZoneStockSummary> = {};
     for (const it of vehicleMatchedParts) {
       if (it.part_subsystem_id) {
-        map[it.part_subsystem_id] = (map[it.part_subsystem_id] ?? 0) + 1;
+        const sum = (map[it.part_subsystem_id] ??= emptyZoneSummary());
+        addToZoneSummary(sum, it);
       }
     }
     return map;
@@ -111,10 +150,36 @@ export function CarStructureExplorer({
   const countsByView = useMemo(() => {
     const map: Record<DiagramView, number> = { exterior: 0, interior: 0, engine: 0, chassis: 0 };
     for (const sub of taxonomy?.part_subsystems ?? []) {
-      map[sub.diagram_view] = (map[sub.diagram_view] ?? 0) + (countsBySubsystemId[sub.id] ?? 0);
+      map[sub.diagram_view] = (map[sub.diagram_view] ?? 0) + (statsBySubsystemId[sub.id]?.inStock ?? 0);
     }
     return map;
-  }, [taxonomy, countsBySubsystemId]);
+  }, [taxonomy, statsBySubsystemId]);
+
+  // Parts of the selected zone for the parts panel: in stock first, then low, then out
+  const selectedZoneParts = useMemo(() => {
+    if (!activeSubObj) return [];
+    return vehicleMatchedParts
+      .filter((it) => it.part_subsystem_id === activeSubObj.id)
+      .sort((a, b) => {
+        const byStatus = STATUS_ORDER[stockStatus(a)] - STATUS_ORDER[stockStatus(b)];
+        if (byStatus !== 0) return byStatus;
+        return (lang === 'ar' ? a.name_ar : a.name_en).localeCompare(lang === 'ar' ? b.name_ar : b.name_en);
+      });
+  }, [activeSubObj, vehicleMatchedParts, lang]);
+
+  // Short "Added" feedback on the button that was clicked
+  const [justAddedId, setJustAddedId] = useState<number | null>(null);
+  useEffect(() => {
+    if (justAddedId === null) return;
+    const timer = setTimeout(() => setJustAddedId(null), 1200);
+    return () => clearTimeout(timer);
+  }, [justAddedId]);
+
+  function addToSale(item: CatalogItem) {
+    if (!onAddToSale) return;
+    onAddToSale(item);
+    setJustAddedId(item.id);
+  }
 
   const viewSubsystems = useMemo(
     () => (taxonomy?.part_subsystems ?? []).filter((s) => s.diagram_view === view),
@@ -396,7 +461,9 @@ export function CarStructureExplorer({
               if (!sub || pinNumber === undefined) return null;
               const isSelected = fitFilter.partSubsystemId === sub.id;
               const isHovered = hoveredKey === hs.key;
-              const count = countsBySubsystemId[sub.id] ?? 0;
+              const stats = statsBySubsystemId[sub.id];
+              const tone = zoneTone(stats);
+              const listed = stats?.listed ?? 0;
               return (
                 <g
                   key={hs.key}
@@ -419,8 +486,8 @@ export function CarStructureExplorer({
                     cx={hs.x}
                     cy={hs.y}
                     r="13"
-                    fill={isSelected ? '#2563eb' : count > 0 ? '#0f172a' : '#1e293b'}
-                    stroke={isSelected ? '#93c5fd' : isHovered ? '#38bdf8' : count > 0 ? '#38bdf8' : '#64748b'}
+                    fill={isSelected ? '#2563eb' : listed > 0 ? '#0f172a' : '#1e293b'}
+                    stroke={isSelected ? '#93c5fd' : isHovered ? '#38bdf8' : listed > 0 ? '#38bdf8' : '#64748b'}
                     strokeWidth={isSelected ? 2.8 : 2}
                   />
                   <text
@@ -433,10 +500,17 @@ export function CarStructureExplorer({
                   >
                     {pinNumber}
                   </text>
-                  {/* Count Pill */}
-                  {count > 0 && (
+                  {/* In-stock Pill: number of parts on the shelf; green = all fine, amber = some low/out, red = none */}
+                  {tone !== 'none' && (
                     <g>
-                      <circle cx={hs.x + 12} cy={hs.y - 10} r="8" fill="#10b981" stroke="#0f172a" strokeWidth="1.5" />
+                      <title>
+                        {t(
+                          lang,
+                          `${stats?.inStock ?? 0} of ${listed} parts in stock`,
+                          `${stats?.inStock ?? 0} من ${listed} قطعة متوفرة`
+                        )}
+                      </title>
+                      <circle cx={hs.x + 12} cy={hs.y - 10} r="8" fill={TONE_FILL[tone]} stroke="#0f172a" strokeWidth="1.5" />
                       <text
                         x={hs.x + 12}
                         y={hs.y - 7}
@@ -445,7 +519,7 @@ export function CarStructureExplorer({
                         fontSize="8.5"
                         fontWeight="bold"
                       >
-                        {count}
+                        {stats?.inStock ?? 0}
                       </text>
                     </g>
                   )}
@@ -483,7 +557,8 @@ export function CarStructureExplorer({
             const hsKey = sub.hotspot_key || sub.code;
             const isSelected = fitFilter.partSubsystemId === sub.id;
             const isHovered = hoveredKey === hsKey;
-            const count = countsBySubsystemId[sub.id] ?? 0;
+            const stats = statsBySubsystemId[sub.id];
+            const tone = zoneTone(stats);
             return (
               <button
                 key={sub.id}
@@ -510,21 +585,106 @@ export function CarStructureExplorer({
                   <span className="font-semibold truncate">{lang === 'ar' ? sub.name_ar : sub.name_en}</span>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                    count > 0
-                      ? isSelected
-                        ? 'bg-white/20 text-white'
-                        : 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-slate-700/70 text-slate-400'
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums ${
+                    isSelected && tone !== 'none' ? 'bg-white/20 text-white' : TONE_CHIP[tone]
                   }`}
                 >
-                  {count} {t(lang, count === 1 ? 'part' : 'parts', 'قطعة')}
+                  {tone === 'none'
+                    ? t(lang, 'No parts', 'لا توجد قطع')
+                    : t(
+                        lang,
+                        `${stats!.inStock}/${stats!.listed} in stock${stats!.low ? ` · ${stats!.low} low` : ''}`,
+                        `${stats!.inStock}/${stats!.listed} متوفرة${stats!.low ? ` · ${stats!.low} منخفضة` : ''}`
+                      )}
                 </span>
               </button>
             );
           })}
         </div>
       </div>
+
+      {/* Parts panel for the selected zone: stock status, qty, price, shelf, OEM, add to sale */}
+      {activeSubObj && (
+        <div className="bg-slate-950/70 rounded-xl ring-1 ring-slate-800 p-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h4 className="text-xs font-extrabold text-white truncate">
+                {lang === 'ar' ? activeSubObj.name_ar : activeSubObj.name_en}
+              </h4>
+              <p className="text-[10px] text-slate-400">
+                {t(
+                  lang,
+                  `${selectedZoneParts.length} ${selectedZoneParts.length === 1 ? 'part' : 'parts'} for the selected vehicle · stock at this branch`,
+                  `${selectedZoneParts.length} قطعة للمركبة المحددة · المخزون في هذا الفرع`
+                )}
+              </p>
+            </div>
+          </div>
+
+          {selectedZoneParts.length === 0 ? (
+            <div className="text-[11px] text-slate-400 bg-slate-900/60 rounded-lg px-3 py-3 text-center">
+              {t(
+                lang,
+                'No parts are listed for this zone yet.',
+                'لا توجد قطع مسجلة لهذا الجزء بعد.'
+              )}
+            </div>
+          ) : (
+            <ul className="space-y-1.5 max-h-72 overflow-y-auto pe-0.5">
+              {selectedZoneParts.map((it) => {
+                const status = stockStatus(it);
+                const added = justAddedId === it.id;
+                return (
+                  <li
+                    key={it.id}
+                    className="bg-slate-900/70 rounded-lg ring-1 ring-slate-800 px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5"
+                  >
+                    <div className="min-w-0 flex-1 basis-48">
+                      <div className="text-xs font-bold text-white truncate">
+                        {lang === 'ar' ? it.name_ar : it.name_en}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-slate-400">
+                        {it.brand && <span>{it.brand}</span>}
+                        <span>
+                          {t(lang, 'OEM', 'رقم القطعة')}:{' '}
+                          <span dir="ltr" className="font-mono">
+                            {it.oem_number || '—'}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 font-mono text-amber-300/90">
+                          <MapPin className="w-2.5 h-2.5" />
+                          <span dir="ltr">{it.shelf_location || '—'}</span>
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap tabular-nums ${STATUS_CHIP[status]}`}
+                    >
+                      {statusLabel(status, lang)}
+                      {status !== 'out' && ` · ${it.stock_qty ?? 0} ${trUnit(it.unit, lang)}`}
+                    </span>
+                    <span dir="ltr" className="text-xs font-extrabold text-white tabular-nums whitespace-nowrap">
+                      {formatKwd(it.price_fils)}
+                    </span>
+                    {onAddToSale && (
+                      <button
+                        type="button"
+                        onClick={() => addToSale(it)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${
+                          added ? 'bg-emerald-600 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'
+                        }`}
+                      >
+                        {added ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+                        {added ? t(lang, 'Added', 'تمت الإضافة') : t(lang, 'Add to sale', 'أضف للفاتورة')}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -636,6 +636,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               fitFilter={fitFilter}
               onChangeFilter={setFitFilter}
               onClose={() => setShowCarStructure(false)}
+              onAddToSale={addItemToCart}
             />
           )}
 

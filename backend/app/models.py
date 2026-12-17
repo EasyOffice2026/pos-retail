@@ -93,6 +93,8 @@ class VehicleModel(Base):
     make_id = Column(Integer, ForeignKey("vehicle_makes.id"), nullable=False, index=True)
     name_en = Column(String(80), nullable=False)
     name_ar = Column(String(80), nullable=False)
+    # Car Structure explorer drawing: sedan | suv | pickup | hatchback | van (NULL = not set, explorer uses sedan)
+    body_type = Column(String(16), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
     make = relationship("VehicleMake", back_populates="models")

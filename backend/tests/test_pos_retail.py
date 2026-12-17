@@ -427,3 +427,85 @@ def test_seed_upgrades_an_old_database_without_breaking_links(tmp_path: Path):
         seed_automotive_taxonomy(db, backfill_demo_parts=False)
         assert db.query(PartSubsystem).count() == count
     eng.dispose()
+
+
+def test_vehicle_model_body_type_for_car_explorer(client):
+    headers = _auth_header(client)
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    makes = {m["id"]: m["name_en"] for m in tax["makes"]}
+    body = {(makes[md["make_id"]], md["name_en"]): md["body_type"] for md in tax["models"]}
+    assert body[("Toyota", "Camry")] == "sedan"
+    assert body[("Toyota", "Land Cruiser")] == "suv"
+    assert body[("Toyota", "Hilux")] == "pickup"
+
+    toyota_id = next(i for i, n in makes.items() if n == "Toyota")
+    r = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": toyota_id, "name_en": "Hiace", "name_ar": "هايس", "body_type": "Van"},
+        headers=headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["body_type"] == "van"
+    model_id = r.json()["id"]
+
+    # Unknown values are stored as empty (the explorer then uses the sedan drawing)
+    r = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": toyota_id, "name_en": "Odd", "name_ar": "غريب", "body_type": "boat"},
+        headers=headers,
+    )
+    assert r.json()["body_type"] is None
+
+    r = client.patch(f"/api/catalog/taxonomy/models/{model_id}", json={"body_type": "hatchback"}, headers=headers)
+    assert r.status_code == 200 and r.json()["body_type"] == "hatchback"
+    assert client.patch("/api/catalog/taxonomy/models/999999", json={"body_type": "van"}, headers=headers).status_code == 404
+
+    cashier = _auth_header(client, "cashier", "cashier123")
+    assert client.patch(f"/api/catalog/taxonomy/models/{model_id}", json={"body_type": "van"}, headers=cashier).status_code == 403
+
+
+def test_body_type_column_is_added_to_an_old_database_and_never_overwritten(tmp_path: Path):
+    """Live DB from before this change has no body_type column. Restart = add column + run the seed."""
+    from sqlalchemy import text
+
+    from app.main import _ensure_item_taxonomy_columns
+    from app.models import VehicleMake, VehicleModel
+    from app.seed import seed_automotive_taxonomy
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}", future=True)
+    Base.metadata.create_all(bind=eng)
+    Session = sessionmaker(bind=eng, future=True)
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        model_count = db.query(VehicleModel).count()
+    with eng.begin() as conn:
+        conn.execute(text("ALTER TABLE vehicle_models DROP COLUMN body_type"))
+
+    # Restart #1: the column comes back and built-in models get their body type
+    _ensure_item_taxonomy_columns(eng)
+    _ensure_item_taxonomy_columns(eng)  # running it twice is harmless
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+
+    def camry(db):
+        return (
+            db.query(VehicleModel)
+            .join(VehicleMake, VehicleMake.id == VehicleModel.make_id)
+            .filter(VehicleMake.name_en == "Toyota", VehicleModel.name_en == "Camry")
+            .one()
+        )
+
+    with Session() as db:
+        assert db.query(VehicleModel).count() == model_count
+        assert camry(db).body_type == "sedan"
+        # A garage changes it by hand
+        camry(db).body_type = "hatchback"
+        db.commit()
+
+    # Restart #2: the garage's choice is kept
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+    with Session() as db:
+        assert camry(db).body_type == "hatchback"
+        assert db.query(VehicleModel).count() == model_count
+    eng.dispose()

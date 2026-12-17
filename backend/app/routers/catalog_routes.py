@@ -46,6 +46,24 @@ class ModelCreate(BaseModel):
     make_id: int
     name_en: str
     name_ar: str
+    body_type: str | None = None  # one of BODY_TYPES; anything else is stored as empty
+
+
+class ModelBodyTypeUpdate(BaseModel):
+    body_type: str | None = None
+
+
+# Body types that have their own Car Structure drawings (empty = the explorer uses sedan)
+BODY_TYPES = ("sedan", "suv", "pickup", "hatchback", "van")
+
+
+def _clean_body_type(value: str | None) -> str | None:
+    value = (value or "").strip().lower()
+    return value if value in BODY_TYPES else None
+
+
+def _model_out(md: VehicleModel) -> dict:
+    return {"id": md.id, "make_id": md.make_id, "name_en": md.name_en, "name_ar": md.name_ar, "body_type": md.body_type}
 
 
 class PartSystemCreate(BaseModel):
@@ -315,7 +333,7 @@ def get_taxonomy(db: Session = Depends(get_db), _user: User = Depends(get_curren
     return {
         "origins": [{"id": o.id, "code": o.code, "name_en": o.name_en, "name_ar": o.name_ar} for o in origins],
         "makes": [{"id": m.id, "origin_id": m.origin_id, "name_en": m.name_en, "name_ar": m.name_ar} for m in makes],
-        "models": [{"id": md.id, "make_id": md.make_id, "name_en": md.name_en, "name_ar": md.name_ar} for md in models],
+        "models": [_model_out(md) for md in models],
         "part_systems": [{"id": ps.id, "code": ps.code, "name_en": ps.name_en, "name_ar": ps.name_ar} for ps in part_systems],
         "part_subsystems": [
             {
@@ -372,11 +390,32 @@ def create_model(
 ):
     if not db.query(VehicleMake).filter(VehicleMake.id == body.make_id).first():
         raise HTTPException(status_code=400, detail="Make not found")
-    md = VehicleModel(make_id=body.make_id, name_en=body.name_en.strip(), name_ar=body.name_ar.strip())
+    md = VehicleModel(
+        make_id=body.make_id,
+        name_en=body.name_en.strip(),
+        name_ar=body.name_ar.strip(),
+        body_type=_clean_body_type(body.body_type),
+    )
     db.add(md)
     db.commit()
     db.refresh(md)
-    return {"id": md.id, "make_id": md.make_id, "name_en": md.name_en, "name_ar": md.name_ar}
+    return _model_out(md)
+
+
+@router.patch("/taxonomy/models/{model_id}")
+def update_model_body_type(
+    model_id: int,
+    body: ModelBodyTypeUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin", "manager", "storekeeper"])),
+):
+    md = db.query(VehicleModel).filter(VehicleModel.id == model_id).first()
+    if not md:
+        raise HTTPException(status_code=404, detail="Model not found")
+    md.body_type = _clean_body_type(body.body_type)
+    db.commit()
+    db.refresh(md)
+    return _model_out(md)
 
 
 @router.post("/taxonomy/part-systems")

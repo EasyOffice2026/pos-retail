@@ -355,6 +355,33 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
                 db.flush()
                 model_map[(mk_en, md_en)] = md
 
+    # Body type for the Car Structure drawings. Only filled where it is still empty,
+    # so a value a garage has set is never overwritten. Models not listed stay empty (= sedan drawing).
+    body_type_by_model: dict[str, list[tuple[str, str]]] = {
+        "sedan": [
+            ("Toyota", "Camry"), ("Toyota", "Corolla"), ("Lexus", "ES350"), ("Nissan", "Altima"), ("Nissan", "Sunny"),
+            ("Honda", "Accord"), ("Chevrolet", "Malibu"), ("Dodge", "Charger"), ("Mercedes-Benz", "C-Class"),
+            ("Mercedes-Benz", "E-Class"), ("Mercedes-Benz", "S-Class"), ("BMW", "3 Series"), ("BMW", "5 Series"),
+            ("Audi", "A6"), ("Hyundai", "Sonata"), ("Hyundai", "Elantra"), ("Kia", "K5"),
+        ],
+        "suv": [
+            ("Toyota", "Land Cruiser"), ("Toyota", "Prado"), ("Lexus", "LX600"), ("Nissan", "Patrol"), ("Honda", "CR-V"),
+            ("Mitsubishi", "Pajero"), ("GMC", "Yukon"), ("Chevrolet", "Tahoe"), ("Ford", "Expedition"), ("Ford", "Explorer"),
+            ("Dodge", "Durango"), ("Mercedes-Benz", "G-Class"), ("BMW", "X5"), ("Audi", "Q7"), ("Hyundai", "Tucson"),
+            ("Kia", "Sorento"), ("Kia", "Sportage"), ("Geely", "Coolray"), ("Geely", "Monjaro"), ("Changan", "CS75 Plus"),
+            ("Changan", "UNI-K"), ("MG", "RX5"), ("MG", "ZS"), ("Haval", "H6"), ("Land Rover", "Range Rover"),
+            ("Land Rover", "Defender"),
+        ],
+        "pickup": [
+            ("Toyota", "Hilux"), ("Mitsubishi", "L200"), ("GMC", "Sierra"), ("Chevrolet", "Silverado"), ("Ford", "F-150"),
+        ],
+    }
+    for body_type, model_keys in body_type_by_model.items():
+        for key in model_keys:
+            md = model_map.get(key)
+            if md is not None and not md.body_type:
+                md.body_type = body_type
+
     # 3. Part Systems
     systems_spec = [
         ("engine", "Engine", "المحرك", 1),

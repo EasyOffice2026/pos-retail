@@ -22,9 +22,13 @@ from app.routers import (
 from app.seed import bootstrap_admin_from_env, seed_automotive_taxonomy, seed_demo_data
 
 
-def _ensure_item_taxonomy_columns() -> None:
+def _ensure_item_taxonomy_columns(bind=None) -> None:
     """Idempotent SQLite migration for existing persistent databases."""
-    with engine.begin() as conn:
+    with (bind or engine).begin() as conn:
+        model_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(vehicle_models)")).fetchall()}
+        if "body_type" not in model_cols:
+            conn.execute(text("ALTER TABLE vehicle_models ADD COLUMN body_type VARCHAR(16)"))
+
         cols = {row[1] for row in conn.execute(text("PRAGMA table_info(items)")).fetchall()}
         additions = [
             ("part_system_id", "INTEGER REFERENCES part_systems(id)"),

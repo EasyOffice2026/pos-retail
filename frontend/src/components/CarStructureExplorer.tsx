@@ -121,6 +121,15 @@ export function CarStructureExplorer({
     [taxonomy, view]
   );
 
+  // One number per zone, shared by the SVG pins and the list (list order = subsystem sort order)
+  const numberByKey = useMemo(() => {
+    const map: Record<string, number> = {};
+    viewSubsystems.forEach((sub, idx) => {
+      map[sub.hotspot_key || sub.code] = idx + 1;
+    });
+    return map;
+  }, [viewSubsystems]);
+
   function selectSubsystem(sub: PartSubsystem) {
     if (fitFilter.partSubsystemId === sub.id) {
       onChangeFilter({ ...fitFilter, partSubsystemId: null, partSystemId: null });
@@ -381,9 +390,10 @@ export function CarStructureExplorer({
             )}
 
             {/* INTERACTIVE HOTSPOT PINS */}
-            {currentHotspots.map((hs, idx) => {
+            {currentHotspots.map((hs) => {
               const sub = subsystemsByKey[hs.key];
-              if (!sub) return null;
+              const pinNumber = numberByKey[hs.key];
+              if (!sub || pinNumber === undefined) return null;
               const isSelected = fitFilter.partSubsystemId === sub.id;
               const isHovered = hoveredKey === hs.key;
               const count = countsBySubsystemId[sub.id] ?? 0;
@@ -421,7 +431,7 @@ export function CarStructureExplorer({
                     fontSize="10"
                     fontWeight="bold"
                   >
-                    {idx + 1}
+                    {pinNumber}
                   </text>
                   {/* Count Pill */}
                   {count > 0 && (

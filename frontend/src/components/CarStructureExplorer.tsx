@@ -11,16 +11,6 @@ import {
   zoneTone,
 } from '../lib/stock';
 import { BodyType, CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
-import {
-  CarDrawing,
-  DIAGRAM_H,
-  DIAGRAM_W,
-  DRAWING_TRANSFORM,
-  HOTSPOTS,
-  LEFT_COL_X,
-  RIGHT_COL_X,
-  layoutCallouts,
-} from './carDiagram';
 import { FitmentFilterState, matchesFitmentFilter } from './FitmentFilterBar';
 import {
   BODY_TYPES,
@@ -31,6 +21,8 @@ import {
   zoneName,
   zoneShortName,
 } from './carExplorer/bodyType';
+import { CarCanvas } from './carExplorer/Canvas';
+import { getDrawing } from './carExplorer/drawings';
 
 interface Props {
   lang: Lang;
@@ -50,9 +42,6 @@ const STATUS_CHIP: Record<StockStatus, string> = {
   low: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30',
   out: 'bg-red-500/15 text-red-300 ring-1 ring-red-500/30',
 };
-
-// Pin badge colours per zone tone (SVG fills)
-const TONE_FILL = { ok: '#10b981', warn: '#f59e0b', out: '#ef4444' } as const;
 
 // List badge classes per zone tone
 const TONE_CHIP = {
@@ -118,19 +107,19 @@ const VIEW_TABS: {
   },
   {
     key: 'engine',
-    labelEn: 'Engine',
-    labelAr: 'المحرك',
+    labelEn: 'Engine Bay',
+    labelAr: 'حجرة المحرك',
     icon: Cog,
     captionEn: 'Engine bay',
     captionAr: 'حجرة المحرك',
   },
   {
     key: 'chassis',
-    labelEn: 'Chassis, Gear & Brakes',
-    labelAr: 'الشاصي والقير والفرامل',
+    labelEn: 'Underbody',
+    labelAr: 'أسفل السيارة',
     icon: Wrench,
-    captionEn: 'Underbody seen from below',
-    captionAr: 'أسفل السيارة',
+    captionEn: 'Underbody seen from below: chassis, gearbox and brakes',
+    captionAr: 'أسفل السيارة من تحت: الشاصي والقير والفرامل',
   },
   {
     key: 'exterior',
@@ -257,16 +246,18 @@ export function CarStructureExplorer({
     onChangeFilter({ ...fitFilter, partSubsystemId: null, partSystemId: null });
   }
 
+  const generalHasParts = useMemo(() => {
+    const ids = new Set(
+      (taxonomy?.part_subsystems ?? []).filter((sub) => sub.diagram_view === 'exterior').map((sub) => sub.id)
+    );
+    return items.some((it) => it.part_subsystem_id != null && ids.has(it.part_subsystem_id));
+  }, [taxonomy, items]);
+
   if (!taxonomy) return null;
 
-  const currentHotspots = HOTSPOTS[view] ?? [];
   const currentTab = VIEW_TABS.find((tab) => tab.key === view);
-  // Only pins whose zone exists in this view of the taxonomy (inactive or missing zones are hidden)
-  const visibleHotspots = currentHotspots.filter((hs) => {
-    const sub = subsystemsByKey[hs.key];
-    return sub && sub.diagram_view === view && numberByKey[hs.key] !== undefined;
-  });
-  const callouts = layoutCallouts(visibleHotspots);
+  // "Body – General" (older wide zones) is shown only while parts are still linked to it
+  const visibleTabs = VIEW_TABS.filter((tab) => tab.key !== 'exterior' || generalHasParts || view === 'exterior');
 
   return (
     <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white rounded-2xl p-3.5 shadow-lg ring-1 ring-slate-700/80 space-y-3">
@@ -373,7 +364,7 @@ export function CarStructureExplorer({
 
       {/* View tabs (count = parts in stock in that view) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        {VIEW_TABS.map((tab) => {
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           const active = view === tab.key;
           const cnt = countsByView[tab.key] ?? 0;
@@ -404,133 +395,22 @@ export function CarStructureExplorer({
         })}
       </div>
 
-      {/* Interactive SVG diagram: drawing in the middle, labels in two columns joined by leader lines */}
+      {/* Interactive diagram: click a part of the car; labels sit in two columns joined by leader lines */}
       <div className="bg-slate-950/70 rounded-xl ring-1 ring-slate-800 p-2 overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${DIAGRAM_W} ${DIAGRAM_H}`}
-          className="w-full h-auto min-w-[640px] select-none"
-          style={{ direction: 'ltr' }}
-          role="img"
-          aria-label={t(lang, 'Car structure diagram', 'مخطط هيكل السيارة')}
-        >
-          <defs>
-            <pattern id="carGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-              <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1e293b" strokeWidth="0.7" />
-            </pattern>
-            <linearGradient id="carBodyGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#334155" />
-              <stop offset="100%" stopColor="#1e293b" />
-            </linearGradient>
-          </defs>
-          <rect x="0" y="0" width={DIAGRAM_W} height={DIAGRAM_H} fill="url(#carGrid)" rx="10" />
-
-          <g transform={DRAWING_TRANSFORM}>
-            <CarDrawing view={view} />
-          </g>
-
-          {/* Leader lines (under the pins) */}
-          {visibleHotspots.map((hs) => {
-            const c = callouts[hs.key];
-            const sub = subsystemsByKey[hs.key];
-            const active = fitFilter.partSubsystemId === sub.id || hoveredKey === hs.key;
-            const endX = c.side === 'left' ? LEFT_COL_X + 11 : RIGHT_COL_X - 11;
-            return (
-              <line
-                key={`line-${hs.key}`}
-                x1={c.pinX}
-                y1={c.pinY}
-                x2={endX}
-                y2={c.labelY}
-                stroke={active ? '#60a5fa' : '#475569'}
-                strokeWidth={active ? 2 : 1.2}
-              />
-            );
-          })}
-
-          {/* Pins on the car + labels in the side columns */}
-          {visibleHotspots.map((hs) => {
-            const sub = subsystemsByKey[hs.key];
-            const c = callouts[hs.key];
-            const pinNumber = numberByKey[hs.key];
-            const isSelected = fitFilter.partSubsystemId === sub.id;
-            const isHovered = hoveredKey === hs.key;
-            const stats = statsBySubsystemId[sub.id];
-            const tone = zoneTone(stats);
-            const listed = stats?.listed ?? 0;
-            const colX = c.side === 'left' ? LEFT_COL_X : RIGHT_COL_X;
-            const label = zoneShortName(body, hs.key, hs.shortEn, hs.shortAr, lang);
-            return (
-              <g
-                key={hs.key}
-                onClick={() => selectSubsystem(sub)}
-                onMouseEnter={() => setHoveredKey(hs.key)}
-                onMouseLeave={() => setHoveredKey(null)}
-                className="cursor-pointer"
-              >
-                <title>{zoneName(body, sub, lang)}</title>
-
-                {/* Pin on the part */}
-                {(isSelected || isHovered) && (
-                  <circle cx={c.pinX} cy={c.pinY} r="22" fill={isSelected ? '#3b82f6' : '#38bdf8'} opacity="0.28" />
-                )}
-                <circle
-                  cx={c.pinX}
-                  cy={c.pinY}
-                  r="14"
-                  fill={isSelected ? '#2563eb' : listed > 0 ? '#0f172a' : '#1e293b'}
-                  stroke={isSelected ? '#93c5fd' : isHovered ? '#38bdf8' : listed > 0 ? '#38bdf8' : '#64748b'}
-                  strokeWidth={isSelected ? 3 : 2}
-                />
-                <text x={c.pinX} y={c.pinY + 4.5} textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="bold">
-                  {pinNumber}
-                </text>
-
-                {/* In-stock badge: number of parts on the shelf; green = all fine, amber = some low/out, red = none */}
-                {tone !== 'none' && (
-                  <g>
-                    <circle cx={c.pinX + 14} cy={c.pinY - 12} r="9.5" fill={TONE_FILL[tone]} stroke="#0f172a" strokeWidth="1.5" />
-                    <text x={c.pinX + 14} y={c.pinY - 8.5} textAnchor="middle" fill="#ffffff" fontSize="10.5" fontWeight="bold">
-                      {stats?.inStock ?? 0}
-                    </text>
-                  </g>
-                )}
-
-                {/* Label row in the side column: number circle + short name */}
-                <circle
-                  cx={colX}
-                  cy={c.labelY}
-                  r="11"
-                  fill={isSelected ? '#2563eb' : '#0f172a'}
-                  stroke={isSelected || isHovered ? '#60a5fa' : '#475569'}
-                  strokeWidth="1.5"
-                />
-                <text x={colX} y={c.labelY + 4} textAnchor="middle" fill="#ffffff" fontSize="11.5" fontWeight="bold">
-                  {pinNumber}
-                </text>
-                <text
-                  x={c.side === 'left' ? colX - 18 : colX + 18}
-                  y={c.labelY + 5}
-                  textAnchor={c.side === 'left' ? 'end' : 'start'}
-                  fill={isSelected ? '#93c5fd' : isHovered ? '#ffffff' : '#e2e8f0'}
-                  fontSize="14.5"
-                  fontWeight="600"
-                  stroke="#0b1220"
-                  strokeWidth="4"
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {label}
-                </text>
-              </g>
-            );
-          })}
-
-          {currentTab && (
-            <text x={DIAGRAM_W / 2} y={DIAGRAM_H - 10} textAnchor="middle" fill="#94a3b8" fontSize="12">
-              {lang === 'ar' ? currentTab.captionAr : currentTab.captionEn}
-            </text>
-          )}
-        </svg>
+        <CarCanvas
+          lang={lang}
+          body={body}
+          view={view}
+          drawing={getDrawing(body, view)}
+          caption={currentTab ? (lang === 'ar' ? currentTab.captionAr : currentTab.captionEn) : ''}
+          subsystemsByKey={subsystemsByKey}
+          numberByKey={numberByKey}
+          statsBySubsystemId={statsBySubsystemId}
+          selectedId={fitFilter.partSubsystemId}
+          hoveredKey={hoveredKey}
+          onHover={setHoveredKey}
+          onSelect={selectSubsystem}
+        />
       </div>
 
       {/* Zone list (same numbers as the diagram) */}

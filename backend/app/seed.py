@@ -454,6 +454,8 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         ("exterior", "lft_door_front", "Front Door LH", "باب أمامي يسار", "left", "lft_door_front", 3),
         ("exterior", "lft_door_rear", "Rear Door LH", "باب خلفي يسار", "left", "lft_door_rear", 4),
         ("exterior", "lft_quarter", "Rear Fender / Quarter LH", "رفرف خلفي يسار", "left", "lft_quarter", 5),
+        # One-side part: drawn on the left view only (never mirrored to the right view)
+        ("exterior", "bdy_fuel_door", "Fuel Door & Cap", "باب البنزين والغطاء", "left", "bdy_fuel_door", 6),
         # Right side view (RH)
         ("exterior", "rgt_mirror", "Side Mirror RH", "مراية جانبية يمين", "right", "rgt_mirror", 1),
         ("exterior", "rgt_fender_front", "Front Fender RH", "رفرف أمامي يمين", "right", "rgt_fender_front", 2),

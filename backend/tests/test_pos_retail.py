@@ -345,7 +345,7 @@ def test_car_explorer_zone_stock_status_per_branch(client):
 
 NEW_BODY_ZONES = {
     "front": ["frt_windshield", "frt_hood", "frt_headlight_l", "frt_headlight_r", "frt_grille", "frt_fog_l", "frt_fog_r", "frt_bumper"],
-    "rear": ["rer_glass", "rer_trunk", "rer_taillight_l", "rer_taillight_r", "rer_bumper", "rer_exhaust"],
+    "rear": ["rer_glass", "rer_trunk", "rer_taillight_l", "rer_taillight_r", "rer_bumper", "rer_exhaust", "rer_cargo_bed"],
     "left": ["lft_mirror", "lft_fender_front", "lft_door_front", "lft_door_rear", "lft_quarter", "bdy_fuel_door"],
     "right": ["rgt_mirror", "rgt_fender_front", "rgt_door_front", "rgt_door_rear", "rgt_quarter"],
 }
@@ -366,6 +366,8 @@ def test_finer_body_zones_per_view(client):
             assert s["name_en"] and s["name_ar"]
         # API order inside a view = the diagram numbering, so it must follow the seed order
         assert [s["code"] for s in subs if s["diagram_view"] == view] == codes
+
+    assert (by_code["rer_cargo_bed"]["name_en"], by_code["rer_cargo_bed"]["name_ar"]) == ("Cargo Bed", "الحوض")
 
     # Old coarse zones are untouched, so existing items stay linked
     for code in OLD_EXTERIOR_ZONES:

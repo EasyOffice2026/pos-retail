@@ -482,6 +482,17 @@ export function CarStructureExplorer({
                 )}
               </p>
             </div>
+            {/* Closing the panel unselects the zone, so the System / Component filters go back to "All" */}
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white text-[11px] font-bold"
+              aria-label={t(lang, 'Close parts panel', 'إغلاق لوحة القطع')}
+              data-close-parts-panel
+            >
+              <X className="w-3.5 h-3.5" />
+              {t(lang, 'Close', 'إغلاق')}
+            </button>
           </div>
 
           {selectedZoneParts.length === 0 ? (

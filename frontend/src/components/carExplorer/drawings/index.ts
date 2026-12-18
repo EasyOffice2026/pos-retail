@@ -7,6 +7,7 @@ import { ENGINE_BAY, INTERIOR, UNDERBODY } from './shared';
 import { HATCHBACK } from './hatchback';
 import { PICKUP } from './pickup';
 import { SUV } from './suv';
+import { VAN } from './van';
 
 type ExteriorSet = { front: ViewDrawing; rear: ViewDrawing; left: ViewDrawing; right: ViewDrawing };
 
@@ -15,6 +16,7 @@ const EXTERIOR: Partial<Record<BodyType, ExteriorSet>> = {
   suv: SUV,
   pickup: PICKUP,
   hatchback: HATCHBACK,
+  van: VAN,
 };
 
 // Older wide zones ("Body – General"): labels only, on the side view of the body

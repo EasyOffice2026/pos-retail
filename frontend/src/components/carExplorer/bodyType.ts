@@ -13,7 +13,7 @@ export const BODY_TYPES: { key: BodyType; en: string; ar: string }[] = [
 export const FALLBACK_BODY: BodyType = 'sedan';
 
 /** Body types that already have their own drawings. The others show the sedan drawings for now. */
-export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv', 'pickup', 'hatchback'];
+export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv', 'pickup', 'hatchback', 'van'];
 
 export function isBodyType(value: unknown): value is BodyType {
   return BODY_TYPES.some((b) => b.key === value);
@@ -47,6 +47,13 @@ const ZONE_LABELS: Partial<Record<BodyType, Record<string, ZoneLabel>>> = {
     rer_trunk: { en: 'Bed tailgate', ar: 'باب الحوض' },
     lft_quarter: { en: 'Bed side LH', ar: 'جانب الحوض يسار' },
     rgt_quarter: { en: 'Bed side RH', ar: 'جانب الحوض يمين' },
+  },
+  van: {
+    rer_trunk: { en: 'Rear door', ar: 'الباب الخلفي' },
+    lft_door_rear: { en: 'Sliding door LH', ar: 'باب جرار يسار' },
+    rgt_door_rear: { en: 'Sliding door RH', ar: 'باب جرار يمين' },
+    lft_quarter: { en: 'Rear side panel LH', ar: 'الجنب الخلفي يسار' },
+    rgt_quarter: { en: 'Rear side panel RH', ar: 'الجنب الخلفي يمين' },
   },
 };
 

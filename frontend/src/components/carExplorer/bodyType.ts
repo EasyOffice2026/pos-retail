@@ -13,7 +13,7 @@ export const BODY_TYPES: { key: BodyType; en: string; ar: string }[] = [
 export const FALLBACK_BODY: BodyType = 'sedan';
 
 /** Body types that already have their own drawings. The others show the sedan drawings for now. */
-export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv'];
+export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv', 'pickup'];
 
 export function isBodyType(value: unknown): value is BodyType {
   return BODY_TYPES.some((b) => b.key === value);
@@ -43,8 +43,23 @@ interface ZoneLabel {
 const ZONE_LABELS: Partial<Record<BodyType, Record<string, ZoneLabel>>> = {
   suv: { rer_trunk: { en: 'Tailgate', ar: 'الباب الخلفي' } },
   hatchback: { rer_trunk: { en: 'Tailgate', ar: 'الباب الخلفي' } },
-  pickup: { rer_trunk: { en: 'Bed tailgate', ar: 'باب الحوض' } },
+  pickup: {
+    rer_trunk: { en: 'Bed tailgate', ar: 'باب الحوض' },
+    lft_quarter: { en: 'Bed side LH', ar: 'جانب الحوض يسار' },
+    rgt_quarter: { en: 'Bed side RH', ar: 'جانب الحوض يمين' },
+  },
 };
+
+/** Zones that exist on some body types only (e.g. the pickup's cargo bed). All other zones show on every body. */
+const ONLY_ON: Record<string, BodyType[]> = {
+  rer_cargo_bed: ['pickup'],
+};
+
+/** Whether a zone belongs on this body type (list, numbering and stock counts). */
+export function zoneShownOn(body: BodyType, sub: PartSubsystem): boolean {
+  const only = ONLY_ON[sub.hotspot_key || sub.code];
+  return !only || only.includes(body);
+}
 
 function zoneOverride(body: BodyType, key: string): ZoneLabel | undefined {
   return ZONE_LABELS[body]?.[key];

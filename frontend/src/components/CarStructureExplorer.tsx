@@ -20,6 +20,7 @@ import {
   bodyTypeOfModel,
   zoneName,
   zoneShortName,
+  zoneShownOn,
 } from './carExplorer/bodyType';
 import { CarCanvas } from './carExplorer/Canvas';
 import { getDrawing } from './carExplorer/drawings';
@@ -189,10 +190,11 @@ export function CarStructureExplorer({
   const countsByView = useMemo(() => {
     const map = Object.fromEntries(VIEW_TABS.map((tab) => [tab.key, 0])) as Record<DiagramView, number>;
     for (const sub of taxonomy?.part_subsystems ?? []) {
+      if (!zoneShownOn(body, sub)) continue;
       map[sub.diagram_view] = (map[sub.diagram_view] ?? 0) + (statsBySubsystemId[sub.id]?.inStock ?? 0);
     }
     return map;
-  }, [taxonomy, statsBySubsystemId]);
+  }, [taxonomy, statsBySubsystemId, body]);
 
   // Parts of the selected zone for the parts panel: in stock first, then low, then out
   const selectedZoneParts = useMemo(() => {
@@ -221,8 +223,8 @@ export function CarStructureExplorer({
   }
 
   const viewSubsystems = useMemo(
-    () => (taxonomy?.part_subsystems ?? []).filter((s) => s.diagram_view === view),
-    [taxonomy, view]
+    () => (taxonomy?.part_subsystems ?? []).filter((s) => s.diagram_view === view && zoneShownOn(body, s)),
+    [taxonomy, view, body]
   );
 
   // One number per zone, shared by the SVG pins and the list (list order = subsystem sort order)

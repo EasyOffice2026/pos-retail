@@ -4,11 +4,13 @@ import type { ViewDrawing, ZoneAnchor } from '../drawingTypes';
 import { artOnly } from './common';
 import { SEDAN } from './sedan';
 import { ENGINE_BAY, INTERIOR, UNDERBODY } from './shared';
+import { SUV } from './suv';
 
 type ExteriorSet = { front: ViewDrawing; rear: ViewDrawing; left: ViewDrawing; right: ViewDrawing };
 
 const EXTERIOR: Partial<Record<BodyType, ExteriorSet>> = {
   sedan: SEDAN,
+  suv: SUV,
 };
 
 // Older wide zones ("Body – General"): labels only, on the side view of the body

@@ -466,6 +466,34 @@ def test_vehicle_model_body_type_for_car_explorer(client):
     assert client.patch(f"/api/catalog/taxonomy/models/{model_id}", json={"body_type": "van"}, headers=cashier).status_code == 403
 
 
+def test_change_body_type_of_an_existing_model_from_the_catalog_screen(client):
+    """Catalog > taxonomy > Model: the list of existing models saves each change with PATCH, then reloads the taxonomy."""
+    headers = _auth_header(client)
+    storekeeper = _auth_header(client, "storekeeper", "store123")
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    nissan_id = next(m["id"] for m in tax["makes"] if m["name_en"] == "Nissan")
+    created = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": nissan_id, "name_en": "Navara", "name_ar": "نافارا"},
+        headers=headers,
+    ).json()
+    assert created["body_type"] is None  # added earlier without a body type: the explorer shows the sedan
+
+    def body_in_list() -> str | None:
+        models = client.get("/api/catalog/taxonomy", headers=storekeeper).json()["models"]
+        return next(md["body_type"] for md in models if md["id"] == created["id"])
+
+    # Storekeepers manage the catalog too, so they may set it
+    r = client.patch(f"/api/catalog/taxonomy/models/{created['id']}", json={"body_type": "pickup"}, headers=storekeeper)
+    assert r.status_code == 200, r.text
+    assert body_in_list() == "pickup"
+
+    # "Not set" in the screen sends null: back to the sedan drawings
+    r = client.patch(f"/api/catalog/taxonomy/models/{created['id']}", json={"body_type": None}, headers=storekeeper)
+    assert r.status_code == 200 and r.json()["body_type"] is None
+    assert body_in_list() is None
+
+
 def test_body_type_column_is_added_to_an_old_database_and_never_overwritten(tmp_path: Path):
     """Live DB from before this change has no body_type column. Restart = add column + run the seed."""
     from sqlalchemy import text

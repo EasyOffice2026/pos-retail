@@ -4,6 +4,7 @@ import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { BodyType, CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
 import { CarStructureExplorer } from '../components/CarStructureExplorer';
+import { ModelBodyTypeList } from '../components/ModelBodyTypeList';
 import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
   EMPTY_FITMENT_FILTER,
@@ -886,6 +887,10 @@ export function CatalogPage({ lang, branchId }: Props) {
                 <button type="submit" className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold">{t(lang, 'Add', 'إضافة')}</button>
               </div>
             </form>
+
+            {taxTab === 'model' && (
+              <ModelBodyTypeList lang={lang} taxonomy={taxonomy} makeId={taxMakeId} onSaved={load} />
+            )}
           </div>
         </div>
       )}

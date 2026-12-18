@@ -13,7 +13,7 @@ export const BODY_TYPES: { key: BodyType; en: string; ar: string }[] = [
 export const FALLBACK_BODY: BodyType = 'sedan';
 
 /** Body types that already have their own drawings. The others show the sedan drawings for now. */
-export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv', 'pickup'];
+export const DRAWN_BODIES: BodyType[] = ['sedan', 'suv', 'pickup', 'hatchback'];
 
 export function isBodyType(value: unknown): value is BodyType {
   return BODY_TYPES.some((b) => b.key === value);

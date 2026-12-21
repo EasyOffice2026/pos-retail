@@ -44,16 +44,16 @@ const ZONE_LABELS: Partial<Record<BodyType, Record<string, ZoneLabel>>> = {
   suv: { rer_trunk: { en: 'Tailgate', ar: 'الباب الخلفي' } },
   hatchback: { rer_trunk: { en: 'Tailgate', ar: 'الباب الخلفي' } },
   pickup: {
-    rer_trunk: { en: 'Bed tailgate', ar: 'باب الحوض' },
-    lft_quarter: { en: 'Bed side LH', ar: 'جانب الحوض يسار' },
-    rgt_quarter: { en: 'Bed side RH', ar: 'جانب الحوض يمين' },
+    rer_trunk: { en: 'Bed Tailgate', ar: 'باب الحوض' },
+    lft_quarter: { en: 'Bed Side LH', ar: 'جانب الحوض يسار' },
+    rgt_quarter: { en: 'Bed Side RH', ar: 'جانب الحوض يمين' },
   },
   van: {
-    rer_trunk: { en: 'Rear door', ar: 'الباب الخلفي' },
-    lft_door_rear: { en: 'Sliding door LH', ar: 'باب جرار يسار' },
-    rgt_door_rear: { en: 'Sliding door RH', ar: 'باب جرار يمين' },
-    lft_quarter: { en: 'Rear side panel LH', ar: 'الجنب الخلفي يسار' },
-    rgt_quarter: { en: 'Rear side panel RH', ar: 'الجنب الخلفي يمين' },
+    rer_trunk: { en: 'Rear Door', ar: 'الباب الخلفي' },
+    lft_door_rear: { en: 'Sliding Door LH', ar: 'باب جرار يسار' },
+    rgt_door_rear: { en: 'Sliding Door RH', ar: 'باب جرار يمين' },
+    lft_quarter: { en: 'Rear Side Panel LH', ar: 'الجنب الخلفي يسار' },
+    rgt_quarter: { en: 'Rear Side Panel RH', ar: 'الجنب الخلفي يمين' },
   },
 };
 

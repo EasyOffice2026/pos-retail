@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Car, CarFront, Check, Cog, Gauge, Layers, MapPin, Plus, RotateCcw, Shapes, Wrench, X } from 'lucide-react';
 import { formatKwd } from '../lib/api';
 import { t, trUnit } from '../lib/i18n';
@@ -157,9 +157,13 @@ export function CarStructureExplorer({
   const bodyIsDrawn = DRAWN_BODIES.includes(body);
   const selectedModel = taxonomy?.models.find((m) => m.id === fitFilter.modelId) ?? null;
 
-  // Clear zone filter if switching body type hides the currently selected zone (e.g., Cargo Bed -> Sedan)
+  // Clear zone filter only when switching body type hides the currently selected zone (e.g., Pickup Cargo Bed -> Sedan),
+  // without undoing an explicit Component dropdown selection when body did not change.
+  const prevBodyRef = useRef(body);
   useEffect(() => {
-    if (activeSubObj && !zoneShownOn(body, activeSubObj)) {
+    const prevBody = prevBodyRef.current;
+    prevBodyRef.current = body;
+    if (prevBody !== body && activeSubObj && !zoneShownOn(body, activeSubObj)) {
       onChangeFilter({ ...fitFilter, partSubsystemId: null, partSystemId: null });
     }
   }, [activeSubObj, body, fitFilter, onChangeFilter]);

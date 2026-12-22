@@ -157,6 +157,13 @@ export function CarStructureExplorer({
   const bodyIsDrawn = DRAWN_BODIES.includes(body);
   const selectedModel = taxonomy?.models.find((m) => m.id === fitFilter.modelId) ?? null;
 
+  // Clear zone filter if switching body type hides the currently selected zone (e.g., Cargo Bed -> Sedan)
+  useEffect(() => {
+    if (activeSubObj && !zoneShownOn(body, activeSubObj)) {
+      onChangeFilter({ ...fitFilter, partSubsystemId: null, partSystemId: null });
+    }
+  }, [activeSubObj, body, fitFilter, onChangeFilter]);
+
   // Vehicle-only filter (ignoring system/subsystem) so hotspot part counts reflect selected car/year
   const vehicleMatchedParts = useMemo(() => {
     const vehicleOnly: FitmentFilterState = {

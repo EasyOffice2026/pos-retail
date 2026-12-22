@@ -532,10 +532,16 @@ def test_body_type_column_is_added_to_an_old_database_and_never_overwritten(tmp_
         camry(db).body_type = "hatchback"
         db.commit()
 
-    # Restart #2: the garage's choice is kept
+    # Restart #2: the garage's choice is kept (both changed and cleared to None)
     with Session() as db:
         seed_automotive_taxonomy(db, backfill_demo_parts=False)
     with Session() as db:
         assert camry(db).body_type == "hatchback"
+        camry(db).body_type = None
+        db.commit()
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+    with Session() as db:
+        assert camry(db).body_type is None
         assert db.query(VehicleModel).count() == model_count
     eng.dispose()

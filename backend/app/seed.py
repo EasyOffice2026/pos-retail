@@ -341,6 +341,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         if mk:
             model_map[(mk.name_en, m.name_en)] = m
 
+    newly_created_models: set[tuple[str, str]] = set()
     for idx, (ocode, mk_en, mk_ar, models) in enumerate(makes_spec, start=1):
         mk = make_map.get(mk_en)
         if not mk:
@@ -354,9 +355,11 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
                 db.add(md)
                 db.flush()
                 model_map[(mk_en, md_en)] = md
+                newly_created_models.add((mk_en, md_en))
 
-    # Body type for the Car Structure drawings. Only filled where it is still empty,
-    # so a value a garage has set is never overwritten. Models not listed stay empty (= sedan drawing).
+    # Body type for the Car Structure drawings. Only filled on newly created built-in models
+    # or during the first backfill of a pre-body_type DB, so explicit "Not set" (None) choices persist across restarts.
+    any_body_type_seeded = db.query(VehicleModel).filter(VehicleModel.body_type.isnot(None)).first() is not None
     body_type_by_model: dict[str, list[tuple[str, str]]] = {
         "sedan": [
             ("Toyota", "Camry"), ("Toyota", "Corolla"), ("Lexus", "ES350"), ("Nissan", "Altima"), ("Nissan", "Sunny"),
@@ -379,7 +382,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
     for body_type, model_keys in body_type_by_model.items():
         for key in model_keys:
             md = model_map.get(key)
-            if md is not None and not md.body_type:
+            if md is not None and not md.body_type and (not any_body_type_seeded or key in newly_created_models):
                 md.body_type = body_type
 
     # 3. Part Systems

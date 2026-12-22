@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Car, CarFront, Check, Cog, Gauge, Layers, MapPin, Plus, RotateCcw, Shapes, Wrench, X } from 'lucide-react';
 import { formatKwd } from '../lib/api';
 import { t, trUnit } from '../lib/i18n';
@@ -156,6 +156,17 @@ export function CarStructureExplorer({
   const body: BodyType = manualBody ?? autoBody ?? FALLBACK_BODY;
   const bodyIsDrawn = DRAWN_BODIES.includes(body);
   const selectedModel = taxonomy?.models.find((m) => m.id === fitFilter.modelId) ?? null;
+
+  // Clear zone filter only when switching body type hides the currently selected zone (e.g., Pickup Cargo Bed -> Sedan),
+  // without undoing an explicit Component dropdown selection when body did not change.
+  const prevBodyRef = useRef(body);
+  useEffect(() => {
+    const prevBody = prevBodyRef.current;
+    prevBodyRef.current = body;
+    if (prevBody !== body && activeSubObj && !zoneShownOn(body, activeSubObj)) {
+      onChangeFilter({ ...fitFilter, partSubsystemId: null, partSystemId: null });
+    }
+  }, [activeSubObj, body, fitFilter, onChangeFilter]);
 
   // Vehicle-only filter (ignoring system/subsystem) so hotspot part counts reflect selected car/year
   const vehicleMatchedParts = useMemo(() => {
@@ -516,8 +527,14 @@ export function CarStructureExplorer({
                     <div className="min-w-0 flex-1 basis-48">
                       <div className="text-xs font-bold text-white truncate">
                         {lang === 'ar' ? it.name_ar : it.name_en}
+                        {it.variant && (
+                          <span className="ms-1.5 font-normal text-slate-300">({it.variant})</span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-slate-400">
+                        <span dir="ltr" className="font-mono text-slate-300">
+                          {it.sku}
+                        </span>
                         {it.brand && <span>{it.brand}</span>}
                         <span>
                           {t(lang, 'OEM', 'رقم القطعة')}:{' '}

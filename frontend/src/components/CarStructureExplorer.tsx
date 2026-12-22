@@ -516,8 +516,14 @@ export function CarStructureExplorer({
                     <div className="min-w-0 flex-1 basis-48">
                       <div className="text-xs font-bold text-white truncate">
                         {lang === 'ar' ? it.name_ar : it.name_en}
+                        {it.variant && (
+                          <span className="ms-1.5 font-normal text-slate-300">({it.variant})</span>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-slate-400">
+                        <span dir="ltr" className="font-mono text-slate-300">
+                          {it.sku}
+                        </span>
                         {it.brand && <span>{it.brand}</span>}
                         <span>
                           {t(lang, 'OEM', 'رقم القطعة')}:{' '}

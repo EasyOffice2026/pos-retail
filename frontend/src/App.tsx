@@ -103,12 +103,14 @@ export function App() {
     );
   }
 
+  // Cashiers never see cost or margin: no Dashboard, Reports or Purchasing for them (the API refuses too)
+  const canSeeCosts = user.role !== 'cashier';
   const navGroups = [
     {
       title: t(lang, 'Operations', 'العمليات'),
       items: [
         { id: 'pos', label: tr('posTerminal', lang), icon: ShoppingCart },
-        { id: 'dashboard', label: tr('dashboard', lang), icon: LayoutDashboard },
+        ...(canSeeCosts ? [{ id: 'dashboard', label: tr('dashboard', lang), icon: LayoutDashboard }] : []),
         { id: 'sales', label: tr('salesHistory', lang), icon: Receipt },
       ],
     },
@@ -117,14 +119,14 @@ export function App() {
       items: [
         { id: 'catalog', label: tr('catalog', lang), icon: Package },
         { id: 'inventory', label: tr('inventory', lang), icon: Boxes },
-        { id: 'purchasing', label: tr('purchasing', lang), icon: Truck },
+        ...(canSeeCosts ? [{ id: 'purchasing', label: tr('purchasing', lang), icon: Truck }] : []),
       ],
     },
     {
       title: t(lang, 'Management', 'الإدارة'),
       items: [
         { id: 'customers', label: tr('customers', lang), icon: Users },
-        { id: 'reports', label: tr('reports', lang), icon: BarChart3 },
+        ...(canSeeCosts ? [{ id: 'reports', label: tr('reports', lang), icon: BarChart3 }] : []),
         ...(user.role === 'admin' || user.role === 'manager'
           ? [{ id: 'settings', label: tr('settings', lang), icon: Settings }]
           : []),
@@ -297,13 +299,13 @@ export function App() {
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1640px] w-full mx-auto">
           {page === 'pos' && <PosTerminalPage lang={lang} branchId={branchId} />}
-          {page === 'dashboard' && <DashboardPage lang={lang} branchId={branchId} onNavigate={setPage} />}
+          {page === 'dashboard' && canSeeCosts && <DashboardPage lang={lang} branchId={branchId} onNavigate={setPage} />}
           {page === 'sales' && <SalesHistoryPage lang={lang} branchId={branchId} />}
-          {page === 'catalog' && <CatalogPage lang={lang} branchId={branchId} />}
-          {page === 'inventory' && <InventoryPage lang={lang} branchId={branchId} branches={branches} />}
-          {page === 'purchasing' && <PurchasingPage lang={lang} branchId={branchId} />}
+          {page === 'catalog' && <CatalogPage lang={lang} branchId={branchId} canSeeCosts={canSeeCosts} />}
+          {page === 'inventory' && <InventoryPage lang={lang} branchId={branchId} branches={branches} canSeeCosts={canSeeCosts} />}
+          {page === 'purchasing' && canSeeCosts && <PurchasingPage lang={lang} branchId={branchId} />}
           {page === 'customers' && <CustomersPage lang={lang} branchId={branchId} />}
-          {page === 'reports' && <ReportsPage lang={lang} branchId={branchId} />}
+          {page === 'reports' && canSeeCosts && <ReportsPage lang={lang} branchId={branchId} />}
           {page === 'settings' && (
             <SettingsPage lang={lang} currentUser={user} onBranchesChanged={() => loadBranches(user)} />
           )}

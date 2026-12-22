@@ -4,10 +4,12 @@ from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user
+from app import app_settings
+from app.auth import get_current_user, hide_costs_for
 from app.database import get_db
 from app.models import (
     Branch,
+    BranchStock,
     Customer,
     CustomerLedger,
     Item,
@@ -378,7 +380,7 @@ def list_sales(
     q: str | None = Query(default=None),
     limit: int = Query(default=50, le=200),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     query = db.query(Sale).options(
         joinedload(Sale.branch),
@@ -399,7 +401,7 @@ def list_sales(
             query = query.filter(Sale.status.in_(statuses))
     query = _apply_sale_search(query, q)
     rows = query.order_by(Sale.created_at.desc()).limit(limit).all()
-    return [_serialize_sale(s) for s in rows]
+    return hide_costs_for(user, [_serialize_sale(s) for s in rows])
 
 
 @router.get("/sales/summary")
@@ -426,7 +428,7 @@ def sales_summary(
 
 
 @router.get("/sales/{sale_id}")
-def get_sale(sale_id: int, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+def get_sale(sale_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     s = (
         db.query(Sale)
         .options(
@@ -443,7 +445,7 @@ def get_sale(sale_id: int, db: Session = Depends(get_db), _user: User = Depends(
     )
     if not s:
         raise HTTPException(status_code=404, detail="Sale not found")
-    return _serialize_sale(s)
+    return hide_costs_for(user, _serialize_sale(s))
 
 
 @router.post("/tickets/hold")
@@ -517,6 +519,42 @@ def void_held_ticket(
     return get_sale(sale.id, db, user)
 
 
+def _check_stock_for_sale(db: Session, branch_id: int, lines: list[SaleLine]) -> None:
+    """Refuse the sale when a part, or a part inside a service package, would go below its branch stock."""
+    needed: dict[int, float] = {}
+    parts: dict[int, Item] = {}
+    for ln in lines:
+        item = (
+            db.query(Item)
+            .options(joinedload(Item.bundle_parts).joinedload(ServiceBundleItem.part_item))
+            .filter(Item.id == ln.item_id)
+            .first()
+        )
+        if not item:
+            continue
+        if item.item_type == "part":
+            needed[item.id] = needed.get(item.id, 0.0) + ln.qty
+            parts[item.id] = item
+        elif item.item_type == "service":
+            for bp in item.bundle_parts:
+                if bp.part_item and bp.part_item.item_type == "part":
+                    needed[bp.part_item.id] = needed.get(bp.part_item.id, 0.0) + bp.qty * ln.qty
+                    parts[bp.part_item.id] = bp.part_item
+    short = []
+    for item_id, qty in needed.items():
+        bs = db.query(BranchStock).filter(BranchStock.branch_id == branch_id, BranchStock.item_id == item_id).first()
+        have = bs.qty if bs else 0.0
+        if qty > have + 1e-9:
+            it = parts[item_id]
+            short.append(f"{it.name_en} ({it.sku}): need {qty:g}, in stock {max(have, 0.0):g}")
+    if short:
+        raise HTTPException(
+            status_code=400,
+            detail="Not enough stock / لا يوجد مخزون كافٍ: " + "; ".join(short)
+            + ". A manager can allow selling more than in stock in Branches & Users.",
+        )
+
+
 @router.post("/checkout")
 def checkout(
     body: CheckoutIn,
@@ -570,6 +608,9 @@ def checkout(
         )
         db.add(sale)
         db.flush()
+
+    if not app_settings.get_bool(db, app_settings.ALLOW_SELL_BEYOND_STOCK):
+        _check_stock_for_sale(db, bid, sale.lines)
 
     open_shift_row = db.query(Shift).filter(Shift.branch_id == bid, Shift.status == "open").first()
     if open_shift_row:

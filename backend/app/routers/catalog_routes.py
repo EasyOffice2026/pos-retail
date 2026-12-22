@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user, require_roles
+from app.auth import get_current_user, hide_costs_for, require_roles
 from app.database import get_db
 from app.models import (
     BranchStock,
@@ -567,7 +567,7 @@ def list_items(
         for bs in db.query(BranchStock).filter(BranchStock.branch_id == effective_branch).all():
             stock_map[bs.item_id] = bs.qty
 
-    return [_serialize_item(it, stock_map.get(it.id, 0.0) if effective_branch else None) for it in items]
+    return hide_costs_for(user, [_serialize_item(it, stock_map.get(it.id, 0.0) if effective_branch else None) for it in items])
 
 
 @router.get("/items/lookup")
@@ -598,7 +598,7 @@ def lookup_by_code(
     if effective_branch:
         bs = db.query(BranchStock).filter(BranchStock.branch_id == effective_branch, BranchStock.item_id == item.id).first()
         qty = bs.qty if bs else 0.0
-    return _serialize_item(item, qty)
+    return hide_costs_for(user, _serialize_item(item, qty))
 
 
 @router.post("/items")

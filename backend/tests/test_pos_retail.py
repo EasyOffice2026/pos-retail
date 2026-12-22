@@ -539,3 +539,116 @@ def test_body_type_column_is_added_to_an_old_database_and_never_overwritten(tmp_
         assert camry(db).body_type == "hatchback"
         assert db.query(VehicleModel).count() == model_count
     eng.dispose()
+
+
+def test_demo_login_accounts_only_when_demo_mode_is_on(client, monkeypatch):
+    import importlib
+
+    from app import config
+
+    # Off by default: no DEMO_MODE setting means no demo accounts
+    monkeypatch.delenv("DEMO_MODE", raising=False)
+    importlib.reload(config)
+    assert config.DEMO_MODE is False
+    assert client.get("/api/auth/demo-accounts").status_code == 404
+
+    # On a demo system the login screen gets the 4 demo accounts, and each one signs in
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    r = client.get("/api/auth/demo-accounts")
+    assert r.status_code == 200
+    accounts = r.json()
+    assert {a["role"] for a in accounts} == {"admin", "manager", "cashier", "storekeeper"}
+    for a in accounts:
+        assert client.post("/api/auth/login", json={"username": a["username"], "password": a["password"]}).status_code == 200
+
+
+def test_cashier_cannot_see_reports_purchase_orders_or_costs(client):
+    cashier = _auth_header(client, "cashier", "cashier123")
+    manager = _auth_header(client, "manager", "manager123")
+    b1 = client.get("/api/branches", headers=manager).json()[0]["id"]
+    cost_keys = {"cost_fils", "unit_cost_fils", "valuation_fils"}
+
+    # Dashboard / Reports and purchase orders: blocked for cashiers, open for managers
+    assert client.get(f"/api/reports/summary?branch_id={b1}", headers=cashier).status_code == 403
+    assert client.get(f"/api/reports/summary?branch_id={b1}", headers=manager).status_code == 200
+    assert client.get("/api/purchasing/orders", headers=cashier).status_code == 403
+    assert client.get("/api/purchasing/orders", headers=manager).status_code == 200
+
+    # Parts list, barcode lookup, stock and stock history: no cost for cashiers
+    items_c = client.get(f"/api/catalog/items?branch_id={b1}", headers=cashier).json()
+    items_m = client.get(f"/api/catalog/items?branch_id={b1}", headers=manager).json()
+    assert items_c and all(not (cost_keys & set(i)) for i in items_c)
+    assert all("cost_fils" in i for i in items_m)
+    oil_c = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=cashier).json()
+    assert oil_c["sku"] == "OIL-5W30-4L" and "cost_fils" not in oil_c
+    stock_c = client.get(f"/api/inventory/stock?branch_id={b1}", headers=cashier).json()
+    assert stock_c and all(not (cost_keys & set(r)) for r in stock_c)
+    assert "valuation_fils" in client.get(f"/api/inventory/stock?branch_id={b1}", headers=manager).json()[0]
+    moves_c = client.get(f"/api/inventory/movements?branch_id={b1}", headers=cashier).json()
+    assert moves_c and all("unit_cost_fils" not in m for m in moves_c)
+
+    # A cashier sale: the invoice and the sales list show no unit cost; the manager still sees it
+    sale = client.post(
+        "/api/pos/checkout",
+        headers=cashier,
+        json={"branch_id": b1, "lines": [{"item_id": oil_c["id"], "qty": 1}], "payments": [{"method": "cash", "amount_fils": 11500}]},
+    )
+    assert sale.status_code == 200, sale.text
+    assert all("unit_cost_fils" not in ln for ln in sale.json()["lines"])
+    sale_id = sale.json()["id"]
+    assert all("unit_cost_fils" not in ln for ln in client.get(f"/api/pos/sales/{sale_id}", headers=cashier).json()["lines"])
+    assert all("unit_cost_fils" in ln for ln in client.get(f"/api/pos/sales/{sale_id}", headers=manager).json()["lines"])
+    for s in client.get("/api/pos/sales", headers=cashier).json():
+        assert all("unit_cost_fils" not in ln for ln in s.get("lines", []))
+
+
+def test_selling_more_than_in_stock_is_blocked_unless_a_manager_allows_it(client):
+    admin = _auth_header(client)
+    manager = _auth_header(client, "manager", "manager123")
+    cashier = _auth_header(client, "cashier", "cashier123")
+    b1 = client.get("/api/branches", headers=admin).json()[0]["id"]
+
+    def lookup(code: str) -> dict:
+        return client.get(f"/api/catalog/items/lookup?code={code}&branch_id={b1}", headers=admin).json()
+
+    plugs = lookup("SPK-IRID-4")  # 4 sets in the main branch
+    assert plugs["stock_qty"] == 4
+    sales_before = len(client.get("/api/pos/sales?limit=200", headers=admin).json())
+
+    def sell(headers: dict, item_id: int, qty: float, price: int):
+        return client.post(
+            "/api/pos/checkout",
+            headers=headers,
+            json={"branch_id": b1, "lines": [{"item_id": item_id, "qty": qty}], "payments": [{"method": "cash", "amount_fils": int(price * qty)}]},
+        )
+
+    # Default: blocked, with a clear message; no sale is saved and the stock does not change
+    assert client.get("/api/settings", headers=cashier).json() == {"allow_sell_beyond_stock": False}
+    r = sell(cashier, plugs["id"], 5, plugs["price_fils"])
+    assert r.status_code == 400
+    assert "Not enough stock" in r.json()["detail"] and "SPK-IRID-4" in r.json()["detail"]
+    assert lookup("SPK-IRID-4")["stock_qty"] == 4
+    assert len(client.get("/api/pos/sales?limit=200", headers=admin).json()) == sales_before
+
+    # Selling exactly what is on the shelf is fine
+    assert sell(cashier, plugs["id"], 4, plugs["price_fils"]).status_code == 200
+    assert lookup("SPK-IRID-4")["stock_qty"] == 0
+
+    # Parts inside a service package count too (oil change package uses 1 oil + 1 filter)
+    pkg = lookup("SRV-OIL-PKG")
+    oil_qty = lookup("OIL-5W30-4L")["stock_qty"]
+    r = sell(cashier, pkg["id"], oil_qty + 1, pkg["price_fils"])
+    assert r.status_code == 400 and "OIL-5W30-4L" in r.json()["detail"]
+
+    # Only an admin or manager can change the setting
+    assert client.patch("/api/settings", headers=cashier, json={"allow_sell_beyond_stock": True}).status_code == 403
+    r = client.patch("/api/settings", headers=manager, json={"allow_sell_beyond_stock": True})
+    assert r.status_code == 200 and r.json() == {"allow_sell_beyond_stock": True}
+
+    # Allowed: the sale goes through and stock goes below zero
+    assert sell(cashier, plugs["id"], 1, plugs["price_fils"]).status_code == 200
+    assert lookup("SPK-IRID-4")["stock_qty"] == -1
+
+    # Turned off again: blocked again
+    client.patch("/api/settings", headers=admin, json={"allow_sell_beyond_stock": False})
+    assert sell(cashier, plugs["id"], 1, plugs["price_fils"]).status_code == 400

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   Barcode,
   Boxes,
@@ -19,20 +19,42 @@ interface Props {
   onSuccess: (user: User) => void;
 }
 
-const DEMO_ACCOUNTS = [
-  { roleEn: 'Admin', roleAr: 'مدير النظام', user: 'admin', pass: 'admin123', pin: '1111' },
-  { roleEn: 'Manager', roleAr: 'مدير فرع', user: 'manager', pass: 'manager123', pin: '2222' },
-  { roleEn: 'Cashier', roleAr: 'كاشير', user: 'cashier', pass: 'cashier123', pin: '1234' },
-  { roleEn: 'Storekeeper', roleAr: 'أمين مخزن', user: 'storekeeper', pass: 'store123', pin: '3333' },
-];
+// Demo accounts come from the server, and only on a demo system (DEMO_MODE on): no password is kept in this page.
+interface DemoAccount {
+  role: string;
+  username: string;
+  password: string;
+  pin: string;
+}
+
+const ROLE_LABELS: Record<string, { en: string; ar: string }> = {
+  admin: { en: 'Admin', ar: 'مدير النظام' },
+  manager: { en: 'Manager', ar: 'مدير فرع' },
+  cashier: { en: 'Cashier', ar: 'كاشير' },
+  storekeeper: { en: 'Storekeeper', ar: 'أمين مخزن' },
+};
 
 export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
   const [mode, setMode] = useState<'password' | 'pin'>('password');
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>([]);
+
+  useEffect(() => {
+    // 404 on a real garage system: no demo buttons, empty form
+    api<DemoAccount[]>('/api/auth/demo-accounts')
+      .then((accounts) => {
+        setDemoAccounts(accounts);
+        if (accounts[0]) {
+          setUsername(accounts[0].username);
+          setPassword(accounts[0].password);
+        }
+      })
+      .catch(() => setDemoAccounts([]));
+  }, []);
 
   async function submitCredentials(nextMode: 'password' | 'pin', u = username, p = password, pinVal = pin) {
     setError('');
@@ -264,20 +286,21 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
             </button>
           </form>
 
-          {/* One-Click Demo Account Chips */}
+          {/* One-Click Demo Account Chips (demo system only) */}
+          {demoAccounts.length > 0 && (
           <div className="mt-6 pt-5 border-t border-slate-100">
             <div className="text-[11px] font-semibold text-slate-500 mb-2.5">
               {t(lang, 'Quick Demo Login (click to fill):', 'حسابات تجريبية سريعة (انقر للتعبئة):')}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
+              {demoAccounts.map((acc) => (
                 <button
-                  key={acc.user}
+                  key={acc.username}
                   type="button"
                   onClick={() => {
                     if (mode === 'password') {
-                      setUsername(acc.user);
-                      setPassword(acc.pass);
+                      setUsername(acc.username);
+                      setPassword(acc.password);
                     } else {
                       setPin(acc.pin);
                     }
@@ -285,15 +308,16 @@ export function LoginPage({ lang, onToggleLang, onSuccess }: Props) {
                   className="text-start p-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-blue-50/60 hover:border-blue-200 transition"
                 >
                   <div className="text-xs font-bold text-slate-800">
-                    {lang === 'ar' ? acc.roleAr : acc.roleEn}
+                    {lang === 'ar' ? ROLE_LABELS[acc.role]?.ar ?? acc.role : ROLE_LABELS[acc.role]?.en ?? acc.role}
                   </div>
                   <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    {mode === 'password' ? `${acc.user} / ${acc.pass}` : `PIN: ${acc.pin}`}
+                    {mode === 'password' ? `${acc.username} / ${acc.password}` : `PIN: ${acc.pin}`}
                   </div>
                 </button>
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>

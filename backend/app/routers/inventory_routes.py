@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user, require_roles
+from app.auth import get_current_user, hide_costs_for, require_roles
 from app.database import get_db
 from app.models import (
     BranchStock,
@@ -165,7 +165,7 @@ def list_stock(
                 "valuation_fils": int(round(max(0.0, qty) * p.cost_fils)),
             }
         )
-    return result
+    return hide_costs_for(user, result)
 
 
 @router.get("/movements")
@@ -174,7 +174,7 @@ def list_movements(
     item_id: int | None = Query(default=None),
     limit: int = Query(default=100, le=300),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
     q = db.query(StockMovement).options(
         joinedload(StockMovement.branch),
@@ -186,7 +186,7 @@ def list_movements(
     if item_id:
         q = q.filter(StockMovement.item_id == item_id)
     rows = q.order_by(StockMovement.created_at.desc()).limit(limit).all()
-    return [
+    return hide_costs_for(user, [
         {
             "id": m.id,
             "branch_id": m.branch_id,
@@ -205,7 +205,7 @@ def list_movements(
             "created_at": m.created_at.isoformat(),
         }
         for m in rows
-    ]
+    ])
 
 
 @router.post("/adjust")

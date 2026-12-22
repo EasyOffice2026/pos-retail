@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user
+from app.auth import COST_ROLES, require_roles
 from app.database import get_db
 from app.models import (
     BranchStock,
@@ -22,7 +22,7 @@ def report_summary(
     branch_id: int | None = Query(default=None),
     days: int = Query(default=30, ge=1, le=365),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(COST_ROLES)),  # shows cost and margin: not for cashiers
 ):
     since = datetime.now(timezone.utc) - timedelta(days=days)
 

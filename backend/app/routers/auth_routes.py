@@ -6,9 +6,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app import app_settings, config
 from app.auth import create_access_token, get_current_user, hash_password, require_roles, verify_password
 from app.database import get_db
 from app.models import Branch, User
+from app.seed import DEMO_ACCOUNTS
 
 router = APIRouter(prefix="/api", tags=["auth-users-branches"])
 
@@ -67,6 +69,10 @@ class UserUpdate(BaseModel):
     pin_code: str | None = None
     password: str | None = None
     is_active: bool | None = None
+
+
+class SettingsUpdate(BaseModel):
+    allow_sell_beyond_stock: bool | None = None
 
 
 class BranchCreate(BaseModel):
@@ -129,6 +135,31 @@ def pin_login(body: PinLoginRequest, request: Request, db: Session = Depends(get
         raise HTTPException(status_code=401, detail="Invalid PIN")
     _clear_pin_failures(key)
     return {"access_token": create_access_token(user), "token_type": "bearer", "user": _serialize_user(user)}
+
+
+@router.get("/auth/demo-accounts")
+def demo_accounts():
+    """Sign-in shortcuts for the login screen, only on a demo system (DEMO_MODE). Everywhere else: 404."""
+    if not config.DEMO_MODE:
+        raise HTTPException(status_code=404, detail="Not found")
+    return [{"role": a["role"], "username": a["username"], "password": a["password"], "pin": a["pin"]} for a in DEMO_ACCOUNTS]
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    return app_settings.all_settings(db)
+
+
+@router.patch("/settings")
+def update_settings(
+    body: SettingsUpdate,
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(["admin", "manager"])),
+):
+    if body.allow_sell_beyond_stock is not None:
+        app_settings.set_bool(db, app_settings.ALLOW_SELL_BEYOND_STOCK, body.allow_sell_beyond_stock)
+    db.commit()
+    return app_settings.all_settings(db)
 
 
 @router.get("/auth/me")

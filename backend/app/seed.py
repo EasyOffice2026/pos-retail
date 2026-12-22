@@ -21,6 +21,15 @@ from app.models import (
 )
 from app.stock_service import adjust_stock
 
+# Demo staff accounts. They are created only with DEMO_SEED, and shown on the login screen
+# only with DEMO_MODE (see /api/auth/demo-accounts). Admin first: the demo seed uses it below.
+DEMO_ACCOUNTS = [
+    {"username": "admin", "full_name": "System Admin", "role": "admin", "pin": "1111", "password": "admin123"},
+    {"username": "manager", "full_name": "Khalid Al-Mutairi", "role": "manager", "pin": "2222", "password": "manager123"},
+    {"username": "cashier", "full_name": "Ahmad Hassan", "role": "cashier", "pin": "1234", "password": "cashier123"},
+    {"username": "storekeeper", "full_name": "Sami Al-Harbi", "role": "storekeeper", "pin": "3333", "password": "store123"},
+]
+
 
 def bootstrap_admin_from_env(db: Session) -> None:
     if db.query(User).count() > 0:
@@ -69,37 +78,14 @@ def seed_demo_data(db: Session) -> None:
 
     users = [
         User(
-            username="admin",
-            full_name="System Admin",
-            role="admin",
+            username=acc["username"],
+            full_name=acc["full_name"],
+            role=acc["role"],
             branch_id=b1.id,
-            pin_code="1111",
-            password_hash=hash_password("admin123"),
-        ),
-        User(
-            username="manager",
-            full_name="Khalid Al-Mutairi",
-            role="manager",
-            branch_id=b1.id,
-            pin_code="2222",
-            password_hash=hash_password("manager123"),
-        ),
-        User(
-            username="cashier",
-            full_name="Ahmad Hassan",
-            role="cashier",
-            branch_id=b1.id,
-            pin_code="1234",
-            password_hash=hash_password("cashier123"),
-        ),
-        User(
-            username="storekeeper",
-            full_name="Sami Al-Harbi",
-            role="storekeeper",
-            branch_id=b1.id,
-            pin_code="3333",
-            password_hash=hash_password("store123"),
-        ),
+            pin_code=acc["pin"],
+            password_hash=hash_password(acc["password"]),
+        )
+        for acc in DEMO_ACCOUNTS
     ]
     db.add_all(users)
     db.flush()

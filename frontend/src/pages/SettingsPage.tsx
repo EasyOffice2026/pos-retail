@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Building2, CheckCircle2, Shield, Users } from 'lucide-react';
+import { Building2, CheckCircle2, PackageX, Shield, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { t, tr, trRole, trStatus } from '../lib/i18n';
 import { Branch, Lang, User } from '../types';
@@ -28,6 +28,9 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
   const [uPass, setUPass] = useState('');
   const [uBranch, setUBranch] = useState<number | ''>('');
   const [msg, setMsg] = useState('');
+  // Off (default): checkout is refused when a part would go below its stock
+  const [allowBeyondStock, setAllowBeyondStock] = useState<boolean | null>(null);
+  const canChangeSettings = currentUser.role === 'admin' || currentUser.role === 'manager';
 
   async function load() {
     const b = await api<Branch[]>('/api/branches');
@@ -35,6 +38,17 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
     if (currentUser.role === 'admin' || currentUser.role === 'manager') {
       setUsers(await api<User[]>('/api/users'));
     }
+    const st = await api<{ allow_sell_beyond_stock: boolean }>('/api/settings');
+    setAllowBeyondStock(st.allow_sell_beyond_stock);
+  }
+
+  async function toggleBeyondStock(next: boolean) {
+    const st = await api<{ allow_sell_beyond_stock: boolean }>('/api/settings', {
+      method: 'PATCH',
+      body: JSON.stringify({ allow_sell_beyond_stock: next }),
+    });
+    setAllowBeyondStock(st.allow_sell_beyond_stock);
+    setMsg(t(lang, 'Setting saved', 'تم حفظ الإعداد'));
   }
 
   useEffect(() => {
@@ -90,6 +104,36 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{msg}</span>
+        </div>
+      )}
+
+      {allowBeyondStock !== null && (
+        <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-5 text-xs" data-setting-beyond-stock>
+          <h2 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+            <PackageX className="w-4 h-4 text-amber-600" />
+            {t(lang, 'Sales rules', 'قواعد البيع')}
+          </h2>
+          <label className="mt-3 flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              className="mt-0.5 w-4 h-4"
+              checked={allowBeyondStock}
+              disabled={!canChangeSettings}
+              onChange={(e) => toggleBeyondStock(e.target.checked).catch((err) => setMsg(err instanceof Error ? err.message : String(err)))}
+            />
+            <span>
+              <span className="block font-semibold text-slate-800">
+                {t(lang, 'Allow selling more than in stock', 'السماح بالبيع أكثر من المخزون')}
+              </span>
+              <span className="block text-slate-500 mt-0.5">
+                {t(
+                  lang,
+                  'Off: the sale is stopped when a part (or a part in a service package) is not in stock in the branch. On: the sale goes through and the stock goes below zero.',
+                  'مغلق: يتوقف البيع إذا كانت القطعة (أو قطعة داخل باقة خدمة) غير متوفرة في الفرع. مفتوح: يتم البيع ويصبح المخزون بالسالب.',
+                )}
+              </span>
+            </span>
+          </label>
         </div>
       )}
 

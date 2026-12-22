@@ -53,6 +53,25 @@ def get_current_user(
     return user
 
 
+COST_KEYS = frozenset({"cost_fils", "unit_cost_fils", "valuation_fils"})
+COST_ROLES = ("admin", "manager", "storekeeper")  # cashiers never see cost, valuation or margin
+
+
+def can_see_costs(user: User) -> bool:
+    return user.role in COST_ROLES
+
+
+def hide_costs_for(user: User, data):
+    """Return data without cost fields (at any depth) when the user may not see costs."""
+    if can_see_costs(user):
+        return data
+    if isinstance(data, dict):
+        return {k: hide_costs_for(user, v) for k, v in data.items() if k not in COST_KEYS}
+    if isinstance(data, list):
+        return [hide_costs_for(user, v) for v in data]
+    return data
+
+
 def require_roles(allowed: Iterable[str]):
     allowed_set = set(allowed)
 

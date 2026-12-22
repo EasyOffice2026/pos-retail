@@ -505,3 +505,13 @@ class StockCountLine(Base):
 
     stock_count = relationship("StockCount", back_populates="lines")
     item = relationship("Item")
+
+
+class AppSetting(Base):
+    """Shop-wide settings set by an admin or manager (new table: create_all adds it to an old database)."""
+
+    __tablename__ = "app_settings"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(String(255), nullable=False, default="")
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

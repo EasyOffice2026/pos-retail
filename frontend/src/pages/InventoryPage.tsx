@@ -50,9 +50,11 @@ interface Props {
   lang: Lang;
   branchId: number | null;
   branches: Branch[];
+  /** false for cashiers: the API sends no cost or valuation, so those columns are hidden */
+  canSeeCosts: boolean;
 }
 
-export function InventoryPage({ lang, branchId, branches }: Props) {
+export function InventoryPage({ lang, branchId, branches, canSeeCosts }: Props) {
   const [tab, setTab] = useState<'stock' | 'movements' | 'adjust' | 'count' | 'transfer'>('stock');
   const [stock, setStock] = useState<StockRow[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
@@ -164,10 +166,12 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900">{tr('inventory', lang)}</h1>
+          {canSeeCosts && (
           <div className="text-xs text-slate-500 mt-0.5">
             {t(lang, 'Total Stock Valuation:', 'إجمالي قيمة المخزون:')}{' '}
             <span className="font-extrabold text-slate-900 tabular-nums">{formatKwd(totalValuation)}</span>
           </div>
+          )}
         </div>
         <div className="inline-flex flex-wrap p-1 rounded-xl bg-white ring-1 ring-slate-200/80 shadow-2xs gap-0.5">
           {[
@@ -211,14 +215,14 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                   <th className="py-2.5 px-3 text-start">{t(lang, 'Fitment / Bin', 'التوافق / الرف')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'On Hand', 'المتوفر')}</th>
                   <th className="py-2.5 px-3 text-end">{t(lang, 'Threshold', 'حد التنبيه')}</th>
-                  <th className="py-2.5 px-3 text-end">{t(lang, 'Avg Cost', 'متوسط التكلفة')}</th>
-                  <th className="py-2.5 px-3 text-end">{t(lang, 'Valuation', 'القيمة')}</th>
+                  {canSeeCosts && <th className="py-2.5 px-3 text-end">{t(lang, 'Avg Cost', 'متوسط التكلفة')}</th>}
+                  {canSeeCosts && <th className="py-2.5 px-3 text-end">{t(lang, 'Valuation', 'القيمة')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {stock.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400">
+                    <td colSpan={canSeeCosts ? 7 : 5} className="py-10 text-center text-slate-400">
                       {t(lang, 'No matching parts in stock.', 'لا توجد قطع مطابقة في المخزون.')}
                     </td>
                   </tr>
@@ -266,8 +270,8 @@ export function InventoryPage({ lang, branchId, branches }: Props) {
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-end text-slate-500">{r.low_stock_threshold}</td>
-                      <td className="py-2.5 px-3 text-end font-mono">{formatKwd(r.cost_fils)}</td>
-                      <td className="py-2.5 px-3 text-end font-mono font-semibold">{formatKwd(r.valuation_fils)}</td>
+                      {canSeeCosts && <td className="py-2.5 px-3 text-end font-mono">{formatKwd(r.cost_fils)}</td>}
+                      {canSeeCosts && <td className="py-2.5 px-3 text-end font-mono font-semibold">{formatKwd(r.valuation_fils)}</td>}
                     </tr>
                   ))
                 )}

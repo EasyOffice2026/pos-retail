@@ -18,9 +18,11 @@ import {
 interface Props {
   lang: Lang;
   branchId: number | null;
+  /** false for cashiers: the API sends no cost, so the cost column and field are hidden */
+  canSeeCosts: boolean;
 }
 
-export function CatalogPage({ lang, branchId }: Props) {
+export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
@@ -126,7 +128,7 @@ export function CatalogPage({ lang, branchId }: Props) {
     setShelfLocation(it.shelf_location ?? '');
     setIsUniversal(Boolean(it.is_universal));
     setUnit(it.unit);
-    setCostKwd((it.cost_fils / 1000).toFixed(3));
+    setCostKwd(it.cost_fils != null ? (it.cost_fils / 1000).toFixed(3) : '');
     setPriceKwd((it.price_fils / 1000).toFixed(3));
     setThreshold(String(it.low_stock_threshold));
     setBundleParts(it.bundle_parts.map((b) => ({ part_item_id: b.part_item_id, qty: b.qty })));
@@ -360,7 +362,7 @@ export function CatalogPage({ lang, branchId }: Props) {
               <th className="py-3 px-4 text-start">{t(lang, 'Name & System', 'الاسم والقسم')}</th>
               <th className="py-3 px-4 text-start">{t(lang, 'Vehicle Fitment', 'توافق السيارات')}</th>
               <th className="py-3 px-4 text-start">{t(lang, 'Grade / Bin', 'النوع / الرف')}</th>
-              <th className="py-3 px-4 text-end">{t(lang, 'Cost', 'التكلفة')}</th>
+              {canSeeCosts && <th className="py-3 px-4 text-end">{t(lang, 'Cost', 'التكلفة')}</th>}
               <th className="py-3 px-4 text-end">{t(lang, 'Price', 'السعر')}</th>
               <th className="py-3 px-4 text-end">{t(lang, 'Stock / Bundle', 'المخزون / الباقة')}</th>
               <th className="py-3 px-4 text-end">{t(lang, 'Action', 'إجراء')}</th>
@@ -369,7 +371,7 @@ export function CatalogPage({ lang, branchId }: Props) {
           <tbody className="divide-y divide-slate-100">
             {shown.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400">
+                <td colSpan={canSeeCosts ? 8 : 7} className="py-12 text-center text-slate-400">
                   {t(lang, 'No matching parts or services found.', 'لا توجد قطع أو خدمات مطابقة للفلتر المحدد.')}
                 </td>
               </tr>
@@ -440,7 +442,7 @@ export function CatalogPage({ lang, branchId }: Props) {
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
-                  <td className="py-3 px-4 text-end font-mono tabular-nums text-slate-600">{formatKwd(it.cost_fils)}</td>
+                  {canSeeCosts && <td className="py-3 px-4 text-end font-mono tabular-nums text-slate-600">{formatKwd(it.cost_fils)}</td>}
                   <td className="py-3 px-4 text-end font-mono font-extrabold text-slate-900 tabular-nums">{formatKwd(it.price_fils)}</td>
                   <td className="py-3 px-4 text-end tabular-nums">
                     {it.item_type === 'part' ? (
@@ -581,10 +583,12 @@ export function CatalogPage({ lang, branchId }: Props) {
                   </div>
                 </>
               )}
+              {canSeeCosts && (
               <div>
                 <label className="block font-semibold mb-1">{t(lang, 'Cost (KWD)', 'التكلفة (د.ك)')}</label>
                 <input type="number" step="0.001" value={costKwd} onChange={(e) => setCostKwd(e.target.value)} className="w-full px-3 py-2 rounded-lg border font-mono" />
               </div>
+              )}
               <div>
                 <label className="block font-semibold mb-1">{t(lang, 'Selling Price (KWD) *', 'سعر البيع (د.ك) *')}</label>
                 <input required type="number" step="0.001" value={priceKwd} onChange={(e) => setPriceKwd(e.target.value)} className="w-full px-3 py-2 rounded-lg border font-mono" />

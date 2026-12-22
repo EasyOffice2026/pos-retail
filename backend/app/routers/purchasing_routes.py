@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
-from app.auth import get_current_user, require_roles
+from app.auth import COST_ROLES, get_current_user, require_roles
 from app.database import get_db
 from app.models import Item, PurchaseOrder, PurchaseOrderLine, Supplier, User
 from app.stock_service import adjust_stock
@@ -115,7 +115,7 @@ def list_purchase_orders(
     branch_id: int | None = Query(default=None),
     status: str | None = Query(default=None),
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User = Depends(require_roles(COST_ROLES)),  # purchase costs: not for cashiers
 ):
     q = db.query(PurchaseOrder).options(
         joinedload(PurchaseOrder.supplier),

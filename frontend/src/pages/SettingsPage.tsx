@@ -28,7 +28,7 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
   const [uPass, setUPass] = useState('');
   const [uBranch, setUBranch] = useState<number | ''>('');
   const [msg, setMsg] = useState('');
-  // Off (default): checkout is refused when a part would go below its stock
+  // On by default (sell even with no stock). Off: checkout is refused when a part would go below its stock
   const [allowBeyondStock, setAllowBeyondStock] = useState<boolean | null>(null);
   const canChangeSettings = currentUser.role === 'admin' || currentUser.role === 'manager';
 

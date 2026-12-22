@@ -602,7 +602,7 @@ def test_cashier_cannot_see_reports_purchase_orders_or_costs(client):
         assert all("unit_cost_fils" not in ln for ln in s.get("lines", []))
 
 
-def test_selling_more_than_in_stock_is_blocked_unless_a_manager_allows_it(client):
+def test_selling_more_than_in_stock_is_allowed_by_default_and_a_manager_can_block_it(client):
     admin = _auth_header(client)
     manager = _auth_header(client, "manager", "manager123")
     cashier = _auth_header(client, "cashier", "cashier123")
@@ -611,10 +611,6 @@ def test_selling_more_than_in_stock_is_blocked_unless_a_manager_allows_it(client
     def lookup(code: str) -> dict:
         return client.get(f"/api/catalog/items/lookup?code={code}&branch_id={b1}", headers=admin).json()
 
-    plugs = lookup("SPK-IRID-4")  # 4 sets in the main branch
-    assert plugs["stock_qty"] == 4
-    sales_before = len(client.get("/api/pos/sales?limit=200", headers=admin).json())
-
     def sell(headers: dict, item_id: int, qty: float, price: int):
         return client.post(
             "/api/pos/checkout",
@@ -622,17 +618,31 @@ def test_selling_more_than_in_stock_is_blocked_unless_a_manager_allows_it(client
             json={"branch_id": b1, "lines": [{"item_id": item_id, "qty": qty}], "payments": [{"method": "cash", "amount_fils": int(price * qty)}]},
         )
 
-    # Default: blocked, with a clear message; no sale is saved and the stock does not change
-    assert client.get("/api/settings", headers=cashier).json() == {"allow_sell_beyond_stock": False}
-    r = sell(cashier, plugs["id"], 5, plugs["price_fils"])
+    plugs = lookup("SPK-IRID-4")  # 4 sets in the main branch
+    assert plugs["stock_qty"] == 4
+
+    # Default (no row saved yet): allowed, as before. The sale goes through and stock goes below zero
+    assert client.get("/api/settings", headers=cashier).json() == {"allow_sell_beyond_stock": True}
+    assert sell(cashier, plugs["id"], 5, plugs["price_fils"]).status_code == 200
+    assert lookup("SPK-IRID-4")["stock_qty"] == -1
+
+    # Only an admin or manager can change the setting
+    assert client.patch("/api/settings", headers=cashier, json={"allow_sell_beyond_stock": False}).status_code == 403
+    r = client.patch("/api/settings", headers=manager, json={"allow_sell_beyond_stock": False})
+    assert r.status_code == 200 and r.json() == {"allow_sell_beyond_stock": False}
+
+    # Blocked: clear message, no sale saved, stock unchanged
+    sales_before = len(client.get("/api/pos/sales?limit=200", headers=admin).json())
+    r = sell(cashier, plugs["id"], 1, plugs["price_fils"])
     assert r.status_code == 400
     assert "Not enough stock" in r.json()["detail"] and "SPK-IRID-4" in r.json()["detail"]
-    assert lookup("SPK-IRID-4")["stock_qty"] == 4
+    assert lookup("SPK-IRID-4")["stock_qty"] == -1
     assert len(client.get("/api/pos/sales?limit=200", headers=admin).json()) == sales_before
 
-    # Selling exactly what is on the shelf is fine
-    assert sell(cashier, plugs["id"], 4, plugs["price_fils"]).status_code == 200
-    assert lookup("SPK-IRID-4")["stock_qty"] == 0
+    # Selling exactly what is on the shelf is still fine
+    pads = lookup("BRK-PAD-FRT")
+    assert sell(cashier, pads["id"], pads["stock_qty"], pads["price_fils"]).status_code == 200
+    assert lookup("BRK-PAD-FRT")["stock_qty"] == 0
 
     # Parts inside a service package count too (oil change package uses 1 oil + 1 filter)
     pkg = lookup("SRV-OIL-PKG")
@@ -640,15 +650,6 @@ def test_selling_more_than_in_stock_is_blocked_unless_a_manager_allows_it(client
     r = sell(cashier, pkg["id"], oil_qty + 1, pkg["price_fils"])
     assert r.status_code == 400 and "OIL-5W30-4L" in r.json()["detail"]
 
-    # Only an admin or manager can change the setting
-    assert client.patch("/api/settings", headers=cashier, json={"allow_sell_beyond_stock": True}).status_code == 403
-    r = client.patch("/api/settings", headers=manager, json={"allow_sell_beyond_stock": True})
-    assert r.status_code == 200 and r.json() == {"allow_sell_beyond_stock": True}
-
-    # Allowed: the sale goes through and stock goes below zero
+    # Turned back on by the admin: allowed again
+    client.patch("/api/settings", headers=admin, json={"allow_sell_beyond_stock": True})
     assert sell(cashier, plugs["id"], 1, plugs["price_fils"]).status_code == 200
-    assert lookup("SPK-IRID-4")["stock_qty"] == -1
-
-    # Turned off again: blocked again
-    client.patch("/api/settings", headers=admin, json={"allow_sell_beyond_stock": False})
-    assert sell(cashier, plugs["id"], 1, plugs["price_fils"]).status_code == 400

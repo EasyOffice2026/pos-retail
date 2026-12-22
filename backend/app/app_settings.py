@@ -4,10 +4,11 @@ from sqlalchemy.orm import Session
 
 from app.models import AppSetting
 
-# When off (the default), checkout is refused if a part would go below its stock in the branch.
+# On by default (the old behaviour: sell even with no stock). When a manager turns it off,
+# checkout is refused if a part would go below its stock in the branch.
 ALLOW_SELL_BEYOND_STOCK = "allow_sell_beyond_stock"
 
-DEFAULTS: dict[str, bool] = {ALLOW_SELL_BEYOND_STOCK: False}
+DEFAULTS: dict[str, bool] = {ALLOW_SELL_BEYOND_STOCK: True}
 
 
 def get_bool(db: Session, key: str) -> bool:

@@ -1,4 +1,5 @@
 import os
+import re
 import time
 from collections import defaultdict, deque
 
@@ -103,6 +104,19 @@ def _serialize_user(u: User) -> dict:
         "has_pin": bool(u.pin_code),
         "is_active": u.is_active,
     }
+
+
+def _clean_pin(db: Session, pin: str, user_id: int | None = None) -> str:
+    """PIN login looks a user up by PIN alone, so a PIN must be digits only and used by one user only."""
+    pin = pin.strip()
+    if not re.fullmatch(r"[0-9]{4,8}", pin):
+        raise HTTPException(status_code=400, detail="PIN must be 4 to 8 digits / رمز الكاشير يجب أن يكون من 4 إلى 8 أرقام")
+    q = db.query(User).filter(User.pin_code == pin)
+    if user_id is not None:
+        q = q.filter(User.id != user_id)
+    if q.first():
+        raise HTTPException(status_code=400, detail="This PIN is already used by another user / هذا الرمز مستخدم لمستخدم آخر")
+    return pin
 
 
 def _serialize_branch(b: Branch) -> dict:
@@ -234,7 +248,7 @@ def create_user(
         full_name=body.full_name.strip(),
         role=body.role,
         branch_id=body.branch_id,
-        pin_code=body.pin_code.strip() if body.pin_code else None,
+        pin_code=_clean_pin(db, body.pin_code) if body.pin_code and body.pin_code.strip() else None,
         password_hash=hash_password(body.password),
     )
     db.add(u)
@@ -248,13 +262,19 @@ def update_user(
     user_id: int,
     body: UserUpdate,
     db: Session = Depends(get_db),
-    _user: User = Depends(require_roles(["admin"])),
+    user: User = Depends(require_roles(["admin"])),
 ):
     u = db.query(User).filter(User.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="User not found")
     data = body.model_dump(exclude_none=True)
+    if data.get("is_active") is False and u.id == user.id:
+        raise HTTPException(status_code=400, detail="You can't turn off your own account / لا يمكنك إيقاف حسابك")
+    if "pin_code" in data:
+        data["pin_code"] = _clean_pin(db, data["pin_code"], u.id)
     if "password" in data:
+        if len(data["password"]) < 6:
+            raise HTTPException(status_code=400, detail="Password must be at least 6 characters / كلمة المرور 6 أحرف على الأقل")
         u.password_hash = hash_password(data.pop("password"))
     for k, v in data.items():
         setattr(u, k, v)

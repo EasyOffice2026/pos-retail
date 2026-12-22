@@ -659,3 +659,47 @@ def test_selling_more_than_in_stock_is_allowed_by_default_and_a_manager_can_bloc
     # Turned back on by the admin: allowed again
     client.patch("/api/settings", headers=admin, json={"allow_sell_beyond_stock": True})
     assert sell(cashier, plugs["id"], 1, plugs["price_fils"]).status_code == 200
+
+
+def test_admin_edits_a_users_password_pin_and_active_without_seeing_the_old_ones(client):
+    admin = _auth_header(client)
+    users = client.get("/api/users", headers=admin).json()
+    cashier = next(u for u in users if u["username"] == "cashier")
+    me = next(u for u in users if u["username"] == "admin")
+    # The user list never carries a password, hash or PIN
+    for u in users:
+        assert not {"password", "password_hash", "pin_code", "pin"} & set(u)
+
+    # Only an admin may edit users
+    mgr = _auth_header(client, "manager", "manager123")
+    assert client.patch(f"/api/users/{cashier['id']}", headers=mgr, json={"password": "x" * 8}).status_code == 403
+
+    # New password and PIN: the old ones stop working, the new ones work
+    r = client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"password": "new-pass-77", "pin_code": " 5678 "})
+    assert r.status_code == 200 and r.json()["has_pin"] is True
+    assert not {"password", "password_hash", "pin_code"} & set(r.json())
+    assert client.post("/api/auth/login", json={"username": "cashier", "password": "cashier123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "cashier", "password": "new-pass-77"}).status_code == 200
+    assert client.post("/api/auth/pin-login", json={"pin_code": "1234"}).status_code == 401
+    assert client.post("/api/auth/pin-login", json={"pin_code": "5678"}).json()["user"]["username"] == "cashier"
+
+    # A PIN must be digits and not used by another user; a password at least 6 characters
+    assert client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"pin_code": "1111"}).status_code == 400
+    assert client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"pin_code": "12a4"}).status_code == 400
+    assert client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"password": "abc"}).status_code == 400
+    # Saving the same PIN again for the same user is fine
+    assert client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"pin_code": "5678"}).status_code == 200
+
+    # Turned off: can't log in any more, and an open session stops working
+    cashier_token = _auth_header(client, "cashier", "new-pass-77")
+    r = client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"is_active": False})
+    assert r.status_code == 200 and r.json()["is_active"] is False
+    assert client.post("/api/auth/login", json={"username": "cashier", "password": "new-pass-77"}).status_code == 401
+    assert client.post("/api/auth/pin-login", json={"pin_code": "5678"}).status_code == 401
+    assert client.get("/api/branches", headers=cashier_token).status_code == 401
+    # Turned back on
+    assert client.patch(f"/api/users/{cashier['id']}", headers=admin, json={"is_active": True}).json()["is_active"] is True
+    assert client.post("/api/auth/login", json={"username": "cashier", "password": "new-pass-77"}).status_code == 200
+
+    # The admin can't lock themself out
+    assert client.patch(f"/api/users/{me['id']}", headers=admin, json={"is_active": False}).status_code == 400

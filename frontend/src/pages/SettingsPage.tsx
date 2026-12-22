@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Building2, CheckCircle2, PackageX, Shield, Users } from 'lucide-react';
+import { Building2, CheckCircle2, PackageX, Pencil, Shield, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { t, tr, trRole, trStatus } from '../lib/i18n';
 import { Branch, Lang, User } from '../types';
@@ -31,6 +31,14 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
   // On by default (sell even with no stock). Off: checkout is refused when a part would go below its stock
   const [allowBeyondStock, setAllowBeyondStock] = useState<boolean | null>(null);
   const canChangeSettings = currentUser.role === 'admin' || currentUser.role === 'manager';
+
+  // Edit user (admin only). The fields always start empty: the old password and PIN are never shown
+  const [editId, setEditId] = useState<number | null>(null);
+  const [ePass, setEPass] = useState('');
+  const [ePass2, setEPass2] = useState('');
+  const [ePin, setEPin] = useState('');
+  const [eActive, setEActive] = useState(true);
+  const [editErr, setEditErr] = useState('');
 
   async function load() {
     const b = await api<Branch[]>('/api/branches');
@@ -88,6 +96,49 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
     setUPin('');
     setUPass('');
     setMsg(t(lang, 'User created', 'تم إنشاء المستخدم'));
+    await load();
+  }
+
+  function openEdit(u: User) {
+    setEditId(u.id);
+    setEPass('');
+    setEPass2('');
+    setEPin('');
+    setEActive(u.is_active);
+    setEditErr('');
+  }
+
+  function closeEdit() {
+    setEditId(null);
+    setEPass('');
+    setEPass2('');
+    setEPin('');
+    setEditErr('');
+  }
+
+  async function saveEdit(e: FormEvent, u: User) {
+    e.preventDefault();
+    if (ePass !== ePass2) {
+      setEditErr(t(lang, 'The two passwords are not the same', 'كلمتا المرور غير متطابقتين'));
+      return;
+    }
+    // Send only what was filled in or changed; empty fields keep the current password / PIN
+    const body: Record<string, unknown> = {};
+    if (ePass) body.password = ePass;
+    if (ePin.trim()) body.pin_code = ePin.trim();
+    if (eActive !== u.is_active) body.is_active = eActive;
+    if (Object.keys(body).length === 0) {
+      setEditErr(t(lang, 'Nothing to change', 'لا يوجد أي تغيير'));
+      return;
+    }
+    try {
+      await api(`/api/users/${u.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    } catch (err) {
+      setEditErr(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    closeEdit();
+    setMsg(t(lang, `User ${u.username} updated`, `تم تحديث المستخدم ${u.username}`));
     await load();
   }
 
@@ -193,20 +244,70 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
           </div>
           <div className="divide-y divide-slate-100">
             {users.map((u) => (
-              <div key={u.id} className="py-2.5 flex justify-between items-center gap-3">
-                <div>
-                  <div className="font-bold text-slate-900">
-                    {u.full_name} <span className="font-mono font-normal text-slate-400">(@{u.username})</span>
+              <div key={u.id} className="py-2.5" data-user-row={u.username}>
+                <div className="flex justify-between items-center gap-3">
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      {u.full_name} <span className="font-mono font-normal text-slate-400">(@{u.username})</span>
+                    </div>
+                    <div className="text-slate-500 mt-0.5">
+                      {(lang === 'ar' ? u.branch_name_ar : u.branch_name_en) ?? tr('allBranches', lang)}
+                      {u.has_pin ? ` · ${t(lang, 'PIN set', 'الرمز مفعّل')}` : ''}
+                    </div>
                   </div>
-                  <div className="text-slate-500 mt-0.5">
-                    {(lang === 'ar' ? u.branch_name_ar : u.branch_name_en) ?? tr('allBranches', lang)}
-                    {u.has_pin ? ` · ${t(lang, 'PIN set', 'الرمز مفعّل')}` : ''}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!u.is_active && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 ring-1 ring-rose-200/70 font-bold text-[10px]">
+                        {t(lang, 'Inactive', 'موقوف')}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 h-fit font-bold uppercase text-[10px]">
+                      <Shield className="w-3 h-3 text-slate-400" />
+                      {trRole(u.role, lang)}
+                    </span>
+                    {currentUser.role === 'admin' && editId !== u.id && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(u)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ring-1 ring-slate-200 text-slate-700 hover:bg-slate-50 font-semibold"
+                      >
+                        <Pencil className="w-3 h-3" />
+                        {t(lang, 'Edit', 'تعديل')}
+                      </button>
+                    )}
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 h-fit font-bold uppercase text-[10px]">
-                  <Shield className="w-3 h-3 text-slate-400" />
-                  {trRole(u.role, lang)}
-                </span>
+                {currentUser.role === 'admin' && editId === u.id && (
+                  <form onSubmit={(e) => saveEdit(e, u)} className="mt-3 p-3 rounded-xl bg-slate-50 ring-1 ring-slate-200 space-y-2.5" data-edit-user-form>
+                    <div className="font-bold text-slate-800">
+                      {t(lang, 'Edit user', 'تعديل المستخدم')} @{u.username}
+                    </div>
+                    <div className="text-slate-500">
+                      {t(lang, 'Leave a field empty to keep the current one.', 'اترك الحقل فارغاً للإبقاء على الحالي.')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input type="password" autoComplete="new-password" placeholder={t(lang, 'New password', 'كلمة مرور جديدة')} value={ePass} onChange={(e) => setEPass(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 bg-white" />
+                      <input type="password" autoComplete="new-password" placeholder={t(lang, 'Repeat new password', 'أعد كتابة كلمة المرور')} value={ePass2} onChange={(e) => setEPass2(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 bg-white" />
+                      <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} placeholder={t(lang, 'New PIN (4-8 digits)', 'رمز جديد (4-8 أرقام)')} value={ePin} onChange={(e) => setEPin(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono" />
+                      <label className={`flex items-center gap-2 px-3 py-2 ${u.id === currentUser.id ? 'opacity-60' : 'cursor-pointer'}`}>
+                        <input type="checkbox" className="w-4 h-4" checked={eActive} disabled={u.id === currentUser.id} onChange={(e) => setEActive(e.target.checked)} />
+                        <span className="font-semibold text-slate-800">{t(lang, 'Active (can log in)', 'نشط (يمكنه الدخول)')}</span>
+                      </label>
+                    </div>
+                    {u.id === currentUser.id && (
+                      <div className="text-slate-500">{t(lang, "You can't turn off your own account.", 'لا يمكنك إيقاف حسابك.')}</div>
+                    )}
+                    {editErr && <div className="text-rose-700 font-semibold">{editErr}</div>}
+                    <div className="flex gap-2">
+                      <button type="submit" className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition">
+                        {t(lang, 'Save', 'حفظ')}
+                      </button>
+                      <button type="button" onClick={closeEdit} className="px-4 py-2 rounded-xl ring-1 ring-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50">
+                        {t(lang, 'Cancel', 'إلغاء')}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             ))}
           </div>

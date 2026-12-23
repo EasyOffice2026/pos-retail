@@ -576,7 +576,18 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
     # 5. Add multi-origin demo parts (American, German, Korean, Chinese, Japanese body/gear/chassis)
     branches = db.query(Branch).all()
     admin = db.query(User).filter(User.role == "admin").first()
-    cat_brk = db.query(Category).filter(Category.item_type == "part").first()
+    part_cats = db.query(Category).filter(Category.item_type == "part").all()
+    cat_by_name = {c.name_en.lower(): c for c in part_cats}
+    cat_default = part_cats[0] if part_cats else None
+
+    def _category_for_part(sku_code: str, sys_code: str):
+        if sku_code.startswith("FLT-"):
+            return cat_by_name.get("filters") or cat_default
+        if sku_code.startswith(("BRK-", "CHS-")) or sys_code in ("brakes", "chassis"):
+            return cat_by_name.get("brakes & suspension") or cat_default
+        if sku_code.startswith(("ELC-", "BAT-", "SPK-")) or sys_code == "electrical":
+            return cat_by_name.get("batteries & electrical") or cat_default
+        return cat_default
     extra_parts = [
         (
             "CHS-ARM-GMC", "629100000501",
@@ -673,13 +684,14 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
     for sku, bc, en, ar, sys_code, oem, grade, bin_loc, brand, var, unit, cost, price, thresh, q1, q2, fits in extra_parts:
         if db.query(Item).filter(Item.sku == sku).first():
             continue
+        cat_obj = _category_for_part(sku, sys_code)
         it = Item(
             sku=sku,
             barcode=bc,
             name_en=en,
             name_ar=ar,
             item_type="part",
-            category_id=cat_brk.id if cat_brk else None,
+            category_id=cat_obj.id if cat_obj else None,
             part_system_id=sys_map[sys_code].id,
             part_subsystem_id=sub_map[demo_subsystem_by_sku[sku]].id if sku in demo_subsystem_by_sku and demo_subsystem_by_sku[sku] in sub_map else None,
             brand=brand,

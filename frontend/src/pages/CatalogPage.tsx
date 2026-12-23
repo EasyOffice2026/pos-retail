@@ -235,24 +235,28 @@ export function CatalogPage({ lang, branchId }: Props) {
   const allParts = items.filter((i) => i.item_type === 'part');
   const allServices = items.filter((i) => i.item_type === 'service');
   const lowCount = allParts.filter((i) => i.is_low_stock).length;
+  const matchesSearch = (i: CatalogItem) => {
+    if (!search.trim()) return true;
+    const n = search.trim().toLowerCase();
+    return (
+      i.sku.toLowerCase().includes(n) ||
+      (i.barcode ?? '').toLowerCase().includes(n) ||
+      (i.oem_number ?? '').toLowerCase().includes(n) ||
+      (i.shelf_location ?? '').toLowerCase().includes(n) ||
+      i.name_en.toLowerCase().includes(n) ||
+      i.name_ar.toLowerCase().includes(n) ||
+      i.brand.toLowerCase().includes(n) ||
+      i.variant.toLowerCase().includes(n)
+    );
+  };
+
+  const boardItems = items.filter(matchesSearch);
+
   const shown = items.filter((i) => {
     if (tab !== 'all' && i.item_type !== tab) return false;
     if (tab !== 'service' && partType && (i.item_type !== 'part' || classifySparePartType(i) !== partType)) return false;
     if (tab !== 'service' && !matchesFitmentFilter(i, fitFilter, taxonomy)) return false;
-    if (search.trim()) {
-      const n = search.trim().toLowerCase();
-      return (
-        i.sku.toLowerCase().includes(n) ||
-        (i.barcode ?? '').toLowerCase().includes(n) ||
-        (i.oem_number ?? '').toLowerCase().includes(n) ||
-        (i.shelf_location ?? '').toLowerCase().includes(n) ||
-        i.name_en.toLowerCase().includes(n) ||
-        i.name_ar.toLowerCase().includes(n) ||
-        i.brand.toLowerCase().includes(n) ||
-        i.variant.toLowerCase().includes(n)
-      );
-    }
-    return true;
+    return matchesSearch(i);
   });
 
   return (
@@ -338,7 +342,7 @@ export function CatalogPage({ lang, branchId }: Props) {
         <SparePartsBoard
           lang={lang}
           taxonomy={taxonomy}
-          items={items}
+          items={boardItems}
           partType={partType}
           onChangePartType={setPartType}
           fitFilter={fitFilter}

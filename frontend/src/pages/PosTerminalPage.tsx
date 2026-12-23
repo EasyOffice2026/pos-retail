@@ -469,25 +469,32 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     );
   }
 
+  const matchesSearch = (it: CatalogItem) => {
+    if (!search.trim()) return true;
+    const n = search.trim().toLowerCase();
+    return (
+      it.sku.toLowerCase().includes(n) ||
+      (it.barcode ?? '').toLowerCase().includes(n) ||
+      (it.oem_number ?? '').toLowerCase().includes(n) ||
+      (it.shelf_location ?? '').toLowerCase().includes(n) ||
+      it.name_en.toLowerCase().includes(n) ||
+      it.name_ar.toLowerCase().includes(n) ||
+      it.brand.toLowerCase().includes(n) ||
+      it.variant.toLowerCase().includes(n)
+    );
+  };
+
+  const boardItems = items.filter((it) => {
+    if (catFilter && it.category_id !== catFilter) return false;
+    return matchesSearch(it);
+  });
+
   const filteredItems = items.filter((it) => {
     if (typeFilter !== 'all' && it.item_type !== typeFilter) return false;
     if (catFilter && it.category_id !== catFilter) return false;
     if (typeFilter !== 'service' && partType && (it.item_type !== 'part' || classifySparePartType(it) !== partType)) return false;
     if (typeFilter !== 'service' && !matchesFitmentFilter(it, fitFilter, taxonomy)) return false;
-    if (search.trim()) {
-      const n = search.trim().toLowerCase();
-      return (
-        it.sku.toLowerCase().includes(n) ||
-        (it.barcode ?? '').toLowerCase().includes(n) ||
-        (it.oem_number ?? '').toLowerCase().includes(n) ||
-        (it.shelf_location ?? '').toLowerCase().includes(n) ||
-        it.name_en.toLowerCase().includes(n) ||
-        it.name_ar.toLowerCase().includes(n) ||
-        it.brand.toLowerCase().includes(n) ||
-        it.variant.toLowerCase().includes(n)
-      );
-    }
-    return true;
+    return matchesSearch(it);
   });
 
   const payMethodOptions = [
@@ -656,7 +663,7 @@ export function PosTerminalPage({ lang, branchId }: Props) {
             <SparePartsBoard
               lang={lang}
               taxonomy={taxonomy}
-              items={items}
+              items={boardItems}
               partType={partType}
               onChangePartType={setPartType}
               fitFilter={fitFilter}

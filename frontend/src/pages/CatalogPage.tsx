@@ -1,9 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Car, Layers, Plus, Search, Settings2, X } from 'lucide-react';
+import { Car, Layers, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { BodyType, CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
 import { CarStructureExplorer } from '../components/CarStructureExplorer';
+import { SparePartsBoard } from '../components/SparePartsBoard';
+import { PartIllustration } from '../components/PartIllustration';
+import {
+  SparePartCategoryKey,
+  classifySparePartType,
+  detectPartVisualKind,
+} from '../lib/sparePartType';
 import { ModelBodyTypeList } from '../components/ModelBodyTypeList';
 import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
@@ -25,6 +32,8 @@ export function CatalogPage({ lang, branchId }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
   const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
+  const [partType, setPartType] = useState<SparePartCategoryKey | null>(null);
+  const [showSpareBoard, setShowSpareBoard] = useState(true);
   const [showCarStructure, setShowCarStructure] = useState(false);
   const [tab, setTab] = useState<'all' | 'part' | 'service'>('all');
   const [search, setSearch] = useState('');
@@ -228,7 +237,8 @@ export function CatalogPage({ lang, branchId }: Props) {
   const lowCount = allParts.filter((i) => i.is_low_stock).length;
   const shown = items.filter((i) => {
     if (tab !== 'all' && i.item_type !== tab) return false;
-    if (!matchesFitmentFilter(i, fitFilter, taxonomy)) return false;
+    if (tab !== 'service' && partType && (i.item_type !== 'part' || classifySparePartType(i) !== partType)) return false;
+    if (tab !== 'service' && !matchesFitmentFilter(i, fitFilter, taxonomy)) return false;
     if (search.trim()) {
       const n = search.trim().toLowerCase();
       return (
@@ -259,6 +269,18 @@ export function CatalogPage({ lang, branchId }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSpareBoard((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+              showSpareBoard || partType
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+            {t(lang, 'Spare Parts', 'قطع الغيار')}
+          </button>
           <button
             type="button"
             onClick={() => setShowCarStructure((v) => !v)}
@@ -310,6 +332,19 @@ export function CatalogPage({ lang, branchId }: Props) {
           <div className={`text-lg font-extrabold mt-0.5 tabular-nums ${lowCount > 0 ? 'text-red-600' : 'text-slate-900'}`}>{lowCount}</div>
         </div>
       </div>
+
+      {/* 3-Row Visual Spare Parts Layout */}
+      {showSpareBoard && tab !== 'service' && (
+        <SparePartsBoard
+          lang={lang}
+          taxonomy={taxonomy}
+          items={items}
+          partType={partType}
+          onChangePartType={setPartType}
+          fitFilter={fitFilter}
+          onChangeFilter={setFitFilter}
+        />
+      )}
 
       {/* Interactive Visual Car Structure Explorer */}
       {showCarStructure && (
@@ -382,23 +417,30 @@ export function CatalogPage({ lang, branchId }: Props) {
                     {it.barcode && <div className="text-[10px] text-slate-400">{it.barcode}</div>}
                   </td>
                   <td className="py-3 px-4">
-                    <div className="font-semibold text-slate-900">{lang === 'ar' ? it.name_ar : it.name_en}</div>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          it.item_type === 'service'
-                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
-                            : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70'
-                        }`}
-                      >
-                        {trItemType(it.item_type, lang)}
-                      </span>
-                      {it.part_system_name_en && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">
-                          {lang === 'ar' ? it.part_system_name_ar : it.part_system_name_en}
-                        </span>
+                    <div className="flex items-start gap-2.5">
+                      {it.item_type === 'part' && (
+                        <PartIllustration kind={detectPartVisualKind(it)} size={34} className="shrink-0 mt-0.5" />
                       )}
-                      {it.brand && <span className="text-[11px] text-slate-400">{it.brand}</span>}
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900">{lang === 'ar' ? it.name_ar : it.name_en}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              it.item_type === 'service'
+                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+                                : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/70'
+                            }`}
+                          >
+                            {trItemType(it.item_type, lang)}
+                          </span>
+                          {it.part_system_name_en && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">
+                              {lang === 'ar' ? it.part_system_name_ar : it.part_system_name_en}
+                            </span>
+                          )}
+                          {it.brand && <span className="text-[11px] text-slate-400">{it.brand}</span>}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="py-3 px-4">

@@ -12,6 +12,8 @@ import {
 } from '../lib/stock';
 import { BodyType, CatalogItem, DiagramView, Lang, PartSubsystem, TaxonomyData } from '../types';
 import { FitmentFilterState, matchesFitmentFilter } from './FitmentFilterBar';
+import { PartIllustration } from './PartIllustration';
+import { detectPartVisualKind } from '../lib/sparePartType';
 import {
   BODY_TYPES,
   DRAWN_BODIES,
@@ -524,6 +526,7 @@ export function CarStructureExplorer({
                     key={it.id}
                     className="bg-slate-900/70 rounded-lg ring-1 ring-slate-800 px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1.5"
                   >
+                    <PartIllustration kind={detectPartVisualKind(it)} size={32} className="shrink-0" />
                     <div className="min-w-0 flex-1 basis-48">
                       <div className="text-xs font-bold text-white truncate">
                         {lang === 'ar' ? it.name_ar : it.name_en}

@@ -508,6 +508,11 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         "EXT-MIR-CAM-L": "lft_mirror",
         "EXT-TL-LC-R": "rer_taillight_r",
         "EXT-DR-PTL-FL": "lft_door_front",
+        "RAD-NIS-PTL": "eng_cooling",
+        "FLT-OIL-MIT": "eng_oil_filters",
+        "FLT-AIR-MIT": "eng_belts_timing",
+        "FLT-AC-NIS": "int_ac_vents",
+        "BRK-SHOE-NIS": "chs_brakes_rear",
     }
 
     if not backfill_demo_parts or db.query(ItemFitment).count() > 0:
@@ -633,6 +638,36 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             "Front Door Shell LH - Patrol Y62", "هيكل باب أمامي يسار - باترول",
             "exterior", "H010A-1LBMA", "oem", "H-01-1", "Nissan Genuine", "Primer", "pcs", 120000, 165000, 1, 2, 1,
             [("Nissan", "Patrol", 2019, 2026)],
+        ),
+        (
+            "RAD-NIS-PTL", "629100000511",
+            "Aluminum Radiator Assembly - Patrol Y62", "راديتر ألمنيوم كامل - نيسان باترول",
+            "engine", "21460-1LB0A", "oem", "C-02-1", "Nissan Genuine", "V8 Heavy Duty", "pcs", 58000, 82000, 2, 6, 3,
+            [("Nissan", "Patrol", 2018, 2026)],
+        ),
+        (
+            "FLT-OIL-MIT", "629100000512",
+            "Oil Filter - Pajero / L200", "فلتر زيت - ميتسوبيشي باجيرو / L200",
+            "fluids", "MD352626", "oem", "A-02-4", "Mitsubishi Genuine", "Spin-On", "pcs", 1600, 3000, 10, 32, 16,
+            [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
+        ),
+        (
+            "FLT-AIR-MIT", "629100000513",
+            "Engine Air Filter - Pajero / L200", "فلتر هواء محرك - ميتسوبيشي باجيرو / L200",
+            "fluids", "1500A098", "oem", "A-03-2", "Mitsubishi Genuine", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
+            [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
+        ),
+        (
+            "FLT-AC-NIS", "629100000514",
+            "Cabin A/C Filter - Patrol / Altima", "فلتر مكيف كابينة - نيسان باترول / ألتيما",
+            "interior", "27277-1LA0A", "oem", "A-04-3", "Nissan Genuine", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
+            [("Nissan", "Patrol", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
+        ),
+        (
+            "BRK-SHOE-NIS", "629100000515",
+            "Rear Brake Shoes Set - Sunny / Altima", "أقمشة فرامل خلفية (شوز) - نيسان صني / ألتيما",
+            "brakes", "44060-1HJ0A", "oem", "B-02-2", "Nissan Genuine", "Rear Drum Set", "set", 7200, 12500, 5, 12, 6,
+            [("Nissan", "Sunny", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
         ),
     ]
     for sku, bc, en, ar, sys_code, oem, grade, bin_loc, brand, var, unit, cost, price, thresh, q1, q2, fits in extra_parts:

@@ -654,13 +654,13 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         (
             "FLT-AIR-MIT", "629100000513",
             "Engine Air Filter - Pajero / L200", "فلتر هواء محرك - ميتسوبيشي باجيرو / L200",
-            "fluids", "1500A098", "oem", "A-03-2", "Mitsubishi Genuine", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
+            "engine", "1500A098", "oem", "A-03-2", "Mitsubishi Genuine", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
             [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
         ),
         (
             "FLT-AC-NIS", "629100000514",
             "Cabin A/C Filter - Patrol / Altima", "فلتر مكيف كابينة - نيسان باترول / ألتيما",
-            "interior", "27277-1LA0A", "oem", "A-04-3", "Nissan Genuine", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
+            "electrical", "27277-1LA0A", "oem", "A-04-3", "Nissan Genuine", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
             [("Nissan", "Patrol", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
         ),
         (

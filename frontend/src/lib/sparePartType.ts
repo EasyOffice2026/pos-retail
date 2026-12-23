@@ -74,24 +74,21 @@ export function classifySparePartType(item: CatalogItem): SparePartCategoryKey {
   ) {
     return 'filters';
   }
+  const isCoolant = text.includes('coolant') || text.includes('ماء راديتر') || text.includes('fld-cool');
   if (
-    text.includes('radiator') ||
-    text.includes('coolant') ||
-    text.includes('راديتر') ||
-    text.includes('rad-') ||
-    text.includes('fld-cool') ||
-    item.part_subsystem_code === 'eng_cooling'
+    !isCoolant &&
+    (text.includes('radiator') ||
+      text.includes('راديتر') ||
+      text.includes('رديتر') ||
+      text.includes('rad-'))
   ) {
     return 'radiators';
   }
   if (
-    text.includes('brake') ||
-    text.includes('سفايف') ||
-    text.includes('فرامل') ||
+    text.includes('brake shoe') ||
+    text.includes('شوز') ||
     text.includes('أقمشة') ||
-    text.includes('brk-') ||
-    item.part_subsystem_code === 'chs_brakes_front' ||
-    item.part_subsystem_code === 'chs_brakes_rear'
+    text.includes('brk-shoe')
   ) {
     return 'brake_shoes';
   }
@@ -113,8 +110,10 @@ export function detectPartVisualKind(item: CatalogItem): PartVisualKind {
   if (text.includes('ac filter') || text.includes('a/c filter') || text.includes('cabin') || text.includes('فلتر مكيف') || text.includes('flt-ac')) return 'ac_filter';
   if (text.includes('transmission') || text.includes('قير') || item.part_subsystem_code === 'chs_transmission') return 'transmission';
   if (text.includes('filter') || text.includes('فلتر') || text.includes('flt-')) return 'oil_filter';
-  if (text.includes('radiator') || text.includes('coolant') || text.includes('راديتر') || item.part_subsystem_code === 'eng_cooling') return 'radiator';
-  if (text.includes('brake') || text.includes('سفايف') || text.includes('فرامل') || text.includes('أقمشة')) return 'brake_shoes';
+  const isCoolant = text.includes('coolant') || text.includes('ماء راديتر') || text.includes('fld-cool');
+  if (isCoolant) return 'oil';
+  if (text.includes('radiator') || text.includes('راديتر') || text.includes('رديتر') || text.includes('rad-')) return 'radiator';
+  if (text.includes('brake shoe') || text.includes('شوز') || text.includes('أقمشة') || text.includes('brk-shoe')) return 'brake_shoes';
   if (text.includes('oil') || text.includes('زيت')) return 'oil';
   if (text.includes('battery') || text.includes('بطارية') || text.includes('bat-')) return 'battery';
   if (text.includes('spark') || text.includes('بواجي') || text.includes('coil') || text.includes('spk-')) return 'spark_plug';

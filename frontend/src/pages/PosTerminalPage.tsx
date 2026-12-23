@@ -34,7 +34,6 @@ import {
 } from '../lib/sparePartType';
 import {
   EMPTY_FITMENT_FILTER,
-  FitmentFilterBar,
   FitmentFilterState,
   formatFitmentBadge,
   matchesFitmentFilter,
@@ -681,17 +680,6 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               onChangeFilter={setFitFilter}
               onClose={() => setShowCarStructure(false)}
               onAddToSale={addItemToCart}
-            />
-          )}
-
-          {/* Bidirectional Automotive Fitment Filter Bar */}
-          {typeFilter !== 'service' && (
-            <FitmentFilterBar
-              lang={lang}
-              taxonomy={taxonomy}
-              value={fitFilter}
-              onChange={setFitFilter}
-              compact
             />
           )}
 

@@ -160,7 +160,7 @@ export function SparePartsBoard({
 
   function resetBoard() {
     onChangePartType(null);
-    onChangeFilter({ ...EMPTY_FITMENT_FILTER });
+    onChangeFilter({ ...EMPTY_FITMENT_FILTER, includeUniversal: fitFilter.includeUniversal });
   }
 
   const selectedOrigin = taxonomy.origins.find((o) => o.id === fitFilter.originId) ?? null;

@@ -14,6 +14,7 @@ from app.routers import (
     auth_routes,
     catalog_routes,
     customer_routes,
+    export_routes,
     inventory_routes,
     pos_routes,
     purchasing_routes,
@@ -83,6 +84,7 @@ app.include_router(pos_routes.router)
 app.include_router(purchasing_routes.router)
 app.include_router(inventory_routes.router)
 app.include_router(report_routes.router)
+app.include_router(export_routes.router)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static_frontend"
 if STATIC_DIR.is_dir():

@@ -4,10 +4,13 @@ import { api, formatKwd } from '../lib/api';
 import { t, tr, trStatus } from '../lib/i18n';
 import { Lang, Sale } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
+import { ExportCsvButton, localIsoDate } from '../components/ExportCsvButton';
 
 interface Props {
   lang: Lang;
   branchId: number | null;
+  /** Admin and manager: export invoices for a date range */
+  canExport?: boolean;
 }
 
 interface SalesSummary {
@@ -17,7 +20,26 @@ interface SalesSummary {
   refunded_count: number;
 }
 
-export function SalesHistoryPage({ lang, branchId }: Props) {
+export function SalesHistoryPage({ lang, branchId, canExport = false }: Props) {
+  // Export range: from the 1st of this month to today (local dates)
+  const [expFrom, setExpFrom] = useState(() => {
+    const d = new Date();
+    return localIsoDate(new Date(d.getFullYear(), d.getMonth(), 1));
+  });
+  const [expTo, setExpTo] = useState(() => localIsoDate(new Date()));
+
+  function salesExportPath(lines: boolean): string {
+    const qs = new URLSearchParams({
+      date_from: expFrom,
+      date_to: expTo,
+      lang,
+      tz_offset_min: String(new Date().getTimezoneOffset()),
+    });
+    if (branchId) qs.set('branch_id', String(branchId));
+    if (lines) qs.set('lines', 'true');
+    return `/api/export/sales.csv?${qs}`;
+  }
+
   const [sales, setSales] = useState<Sale[]>([]);
   const [summary, setSummary] = useState<SalesSummary>({
     total_count: 0,
@@ -110,6 +132,22 @@ export function SalesHistoryPage({ lang, branchId }: Props) {
           />
         </div>
       </div>
+
+      {canExport && (
+        <div className="flex flex-wrap items-end gap-3 bg-white rounded-2xl ring-1 ring-slate-200/80 p-3.5 shadow-2xs text-xs" data-sales-export>
+          <div className="font-bold text-slate-800 self-center">{t(lang, 'Export invoices', 'تصدير الفواتير')}</div>
+          <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500">
+            {t(lang, 'From', 'من')}
+            <input type="date" value={expFrom} max={expTo} onChange={(e) => setExpFrom(e.target.value)} className="px-2.5 py-1.5 rounded-lg ring-1 ring-slate-200 text-slate-800" />
+          </label>
+          <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-500">
+            {t(lang, 'To', 'إلى')}
+            <input type="date" value={expTo} min={expFrom} onChange={(e) => setExpTo(e.target.value)} className="px-2.5 py-1.5 rounded-lg ring-1 ring-slate-200 text-slate-800" />
+          </label>
+          <ExportCsvButton lang={lang} path={() => salesExportPath(false)} label={t(lang, 'Invoices (Excel CSV)', 'الفواتير (Excel CSV)')} />
+          <ExportCsvButton lang={lang} path={() => salesExportPath(true)} label={t(lang, 'Invoice lines (Excel CSV)', 'تفاصيل الفواتير (Excel CSV)')} />
+        </div>
+      )}
 
       {/* Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

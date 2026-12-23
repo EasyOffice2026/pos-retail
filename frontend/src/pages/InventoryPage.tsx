@@ -9,6 +9,7 @@ import {
   FitmentFilterState,
   formatFitmentBadge,
 } from '../components/FitmentFilterBar';
+import { ExportCsvButton, fitmentParams } from '../components/ExportCsvButton';
 
 interface StockRow {
   item_id: number;
@@ -202,10 +203,22 @@ export function InventoryPage({ lang, branchId, branches, canSeeCosts }: Props) 
       {tab === 'stock' && (
         <div className="space-y-3">
           <FitmentFilterBar lang={lang} taxonomy={taxonomy} value={fitFilter} onChange={setFitFilter} showGrade />
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
-            {t(lang, 'Show Low Stock Only', 'عرض الأصناف المنخفضة فقط')}
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
+              {t(lang, 'Show Low Stock Only', 'عرض الأصناف المنخفضة فقط')}
+            </label>
+            <ExportCsvButton
+              lang={lang}
+              path={() => {
+                // Same filters as the stock list; the file also has one quantity column per branch
+                const qs = fitmentParams(new URLSearchParams({ lang }), fitFilter);
+                if (branchId) qs.set('branch_id', String(branchId));
+                if (lowOnly) qs.set('low_only', 'true');
+                return `/api/export/stock.csv?${qs}`;
+              }}
+            />
+          </div>
           <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs overflow-x-auto">
             <table className="w-full text-xs">
               <thead>

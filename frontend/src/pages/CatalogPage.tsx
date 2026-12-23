@@ -5,6 +5,7 @@ import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { BodyType, CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
 import { CarStructureExplorer } from '../components/CarStructureExplorer';
 import { ModelBodyTypeList } from '../components/ModelBodyTypeList';
+import { ExportCsvButton, fitmentParams } from '../components/ExportCsvButton';
 import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
   EMPTY_FITMENT_FILTER,
@@ -261,6 +262,17 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <ExportCsvButton
+            lang={lang}
+            path={() => {
+              // The parts on screen: same tab, search and car / system filter
+              const qs = fitmentParams(new URLSearchParams({ lang }), fitFilter);
+              if (branchId) qs.set('branch_id', String(branchId));
+              if (tab !== 'all') qs.set('item_type', tab);
+              if (search.trim()) qs.set('q', search.trim());
+              return `/api/export/parts.csv?${qs}`;
+            }}
+          />
           <button
             type="button"
             onClick={() => setShowCarStructure((v) => !v)}

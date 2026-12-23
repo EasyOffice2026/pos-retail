@@ -105,6 +105,8 @@ export function App() {
 
   // Cashiers never see cost or margin: no Dashboard, Reports or Purchasing for them (the API refuses too)
   const canSeeCosts = user.role !== 'cashier';
+  // Sales and report files: admin and manager only (same rule as the API)
+  const canExport = user.role === 'admin' || user.role === 'manager';
   const navGroups = [
     {
       title: t(lang, 'Operations', 'العمليات'),
@@ -300,12 +302,12 @@ export function App() {
         <main className="flex-1 p-4 lg:p-6 max-w-[1640px] w-full mx-auto">
           {page === 'pos' && <PosTerminalPage lang={lang} branchId={branchId} />}
           {page === 'dashboard' && canSeeCosts && <DashboardPage lang={lang} branchId={branchId} onNavigate={setPage} />}
-          {page === 'sales' && <SalesHistoryPage lang={lang} branchId={branchId} />}
+          {page === 'sales' && <SalesHistoryPage lang={lang} branchId={branchId} canExport={canExport} />}
           {page === 'catalog' && <CatalogPage lang={lang} branchId={branchId} canSeeCosts={canSeeCosts} />}
           {page === 'inventory' && <InventoryPage lang={lang} branchId={branchId} branches={branches} canSeeCosts={canSeeCosts} />}
           {page === 'purchasing' && canSeeCosts && <PurchasingPage lang={lang} branchId={branchId} />}
           {page === 'customers' && <CustomersPage lang={lang} branchId={branchId} />}
-          {page === 'reports' && canSeeCosts && <ReportsPage lang={lang} branchId={branchId} />}
+          {page === 'reports' && canSeeCosts && <ReportsPage lang={lang} branchId={branchId} canExport={canExport} />}
           {page === 'settings' && (
             <SettingsPage lang={lang} currentUser={user} onBranchesChanged={() => loadBranches(user)} />
           )}

@@ -1,3 +1,6 @@
+import csv
+import io
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -703,3 +706,110 @@ def test_admin_edits_a_users_password_pin_and_active_without_seeing_the_old_ones
 
     # The admin can't lock themself out
     assert client.patch(f"/api/users/{me['id']}", headers=admin, json={"is_active": False}).status_code == 400
+
+
+def _read_csv(resp) -> list[list[str]]:
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"].startswith("text/csv")
+    assert "attachment" in resp.headers["content-disposition"]
+    raw = resp.content
+    assert raw.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM, so Excel shows Arabic correctly
+    return list(csv.reader(io.StringIO(raw[3:].decode("utf-8"))))
+
+
+def test_csv_export_never_gives_cashiers_costs_and_sales_reports_are_admin_manager_only(client):
+    admin = _auth_header(client)
+    manager = _auth_header(client, "manager", "manager123")
+    cashier = _auth_header(client, "cashier", "cashier123")
+    store = _auth_header(client, "storekeeper", "store123")
+    b1 = client.get("/api/branches", headers=admin).json()[0]["id"]
+    cost_headers = {"Cost (KWD)", "Avg cost (KWD)", "Valuation (KWD)", "التكلفة (د.ك)", "متوسط التكلفة (د.ك)", "قيمة المخزون (د.ك)"}
+
+    # Parts list: the cashier gets no cost column (both languages), the manager does
+    for lang in ("en", "ar"):
+        rows = _read_csv(client.get(f"/api/export/parts.csv?branch_id={b1}&lang={lang}", headers=cashier))
+        assert not cost_headers & set(rows[0])
+        assert all(len(r) == len(rows[0]) for r in rows) and len(rows) > 10
+    rows = _read_csv(client.get(f"/api/export/parts.csv?branch_id={b1}", headers=manager))
+    assert "Cost (KWD)" in rows[0]
+
+    # Stock per branch: no average cost or valuation for the cashier; the storekeeper sees them
+    rows = _read_csv(client.get(f"/api/export/stock.csv?branch_id={b1}", headers=cashier))
+    assert not cost_headers & set(rows[0])
+    assert all(len(r) == len(rows[0]) for r in rows)
+    rows = _read_csv(client.get(f"/api/export/stock.csv?branch_id={b1}", headers=store))
+    assert {"Avg cost (KWD)", "Valuation (KWD)"} <= set(rows[0])
+    # One quantity column per branch
+    branches = client.get("/api/branches", headers=admin).json()
+    assert sum(1 for h in rows[0] if h.startswith("Qty: ")) == len(branches) + 1  # + all branches
+    plugs = next(r for r in rows if r[0] == "SPK-IRID-4")
+    assert plugs[rows[0].index(f"Qty: {branches[0]['name_en']}")] == "4"
+    assert plugs[rows[0].index("Qty: All branches")] == str(
+        sum(int(float(plugs[rows[0].index(f"Qty: {b['name_en']}")])) for b in branches)
+    )
+
+    # Sales and reports: admin and manager only
+    today = date.today().isoformat()
+    for path in (f"/api/export/sales.csv?date_from={today}&date_to={today}", "/api/export/report.csv?days=30"):
+        assert client.get(path, headers=cashier).status_code == 403
+        assert client.get(path, headers=store).status_code == 403
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=manager).status_code == 200
+        assert client.get(path, headers=admin).status_code == 200
+
+
+def test_csv_export_keeps_arabic_text_and_filters_sales_by_date(client):
+    admin = _auth_header(client)
+    cashier = _auth_header(client, "cashier", "cashier123")
+    b1 = client.get("/api/branches", headers=admin).json()[0]["id"]
+    plugs = client.get(f"/api/catalog/items/lookup?code=SPK-IRID-4&branch_id={b1}", headers=admin).json()
+    assert any("\u0600" <= ch <= "\u06ff" for ch in plugs["name_ar"])  # the demo part has an Arabic name
+
+    # Parts list in Arabic: Arabic headers and the exact Arabic part name
+    rows = _read_csv(client.get(f"/api/export/parts.csv?branch_id={b1}&lang=ar", headers=cashier))
+    assert "الاسم (عربي)" in rows[0] and "السعر (د.ك)" in rows[0]
+    row = next(r for r in rows if r[0] == "SPK-IRID-4")
+    assert row[rows[0].index("الاسم (عربي)")] == plugs["name_ar"]
+    assert row[rows[0].index("المخزون")] == "4"
+
+    # A part name typed as a formula is written as text, never as an Excel formula
+    r = client.post("/api/catalog/items", headers=admin, json={"sku": "CSV-TEST-1", "name_en": "=1+2", "name_ar": "قطعة اختبار", "price_fils": 1500})
+    assert r.status_code == 200, r.text
+    row = next(r for r in _read_csv(client.get("/api/export/parts.csv?q=CSV-TEST", headers=admin)) if r[0] == "CSV-TEST-1")
+    assert row[2] == "'=1+2" and row[3] == "قطعة اختبار"
+
+    # A sale today shows in today's invoices, in Arabic, with KWD amounts
+    sale = client.post(
+        "/api/pos/checkout",
+        headers=cashier,
+        json={"branch_id": b1, "lines": [{"item_id": plugs["id"], "qty": 1}], "payments": [{"method": "cash", "amount_fils": plugs["price_fils"]}]},
+    )
+    assert sale.status_code == 200, sale.text
+    inv = sale.json()["invoice_no"]
+    today = date.today()
+    rng = f"date_from={(today - timedelta(days=1)).isoformat()}&date_to={(today + timedelta(days=1)).isoformat()}"
+    rows = _read_csv(client.get(f"/api/export/sales.csv?{rng}&lang=ar", headers=admin))
+    assert rows[0][0] == "رقم الفاتورة"
+    row = next(r for r in rows if r[0] == inv)
+    assert row[rows[0].index("الحالة")] == "مكتمل"
+    assert row[rows[0].index("الإجمالي (د.ك)")] == f"{plugs['price_fils'] / 1000:.3f}"
+    assert "نقدي" in row[rows[0].index("طرق الدفع")]
+
+    # Invoice lines: the Arabic part name, cost and margin (admin/manager file)
+    rows = _read_csv(client.get(f"/api/export/sales.csv?{rng}&lines=true", headers=admin))
+    line = next(r for r in rows if r[0] == inv and r[4] == "SPK-IRID-4")
+    assert line[rows[0].index("Name (AR)")] == plugs["name_ar"]
+    assert "Unit cost (KWD)" in rows[0] and "Margin (KWD)" in rows[0]
+
+    # A date range in the past does not include today's sale; a reversed range is refused
+    old = (today - timedelta(days=30)).isoformat()
+    older = (today - timedelta(days=40)).isoformat()
+    rows = _read_csv(client.get(f"/api/export/sales.csv?date_from={older}&date_to={old}", headers=admin))
+    assert not any(r[0] == inv for r in rows[1:])
+    assert client.get(f"/api/export/sales.csv?date_from={old}&date_to={older}", headers=admin).status_code == 400
+
+    # Report in Arabic: the sale is counted and the Arabic part name is in the top items
+    rows = _read_csv(client.get(f"/api/export/report.csv?days=30&branch_id={b1}&lang=ar", headers=admin))
+    flat = [c for r in rows for c in r]
+    assert "صافي المبيعات (د.ك)" in flat and plugs["name_ar"] in flat
+

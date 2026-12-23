@@ -3,6 +3,7 @@ import { BarChart3, Clock, CreditCard, TrendingUp } from 'lucide-react';
 import { api, formatKwd } from '../lib/api';
 import { t, tr, trMethod, trStatus } from '../lib/i18n';
 import { Lang, Shift } from '../types';
+import { ExportCsvButton } from '../components/ExportCsvButton';
 
 interface ReportSummary {
   days: number;
@@ -25,9 +26,11 @@ interface ReportSummary {
 interface Props {
   lang: Lang;
   branchId: number | null;
+  /** Admin and manager only (a storekeeper sees the screen but gets no file) */
+  canExport?: boolean;
 }
 
-export function ReportsPage({ lang, branchId }: Props) {
+export function ReportsPage({ lang, branchId, canExport = false }: Props) {
   const [days, setDays] = useState(30);
   const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -62,6 +65,17 @@ export function ReportsPage({ lang, branchId }: Props) {
             {t(lang, 'Sales performance, margins, purchases, and cashier Z-reports', 'أداء المبيعات وهوامش الربح والمشتريات وتقارير الورديات')}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {canExport && (
+          <ExportCsvButton
+            lang={lang}
+            path={() => {
+              const qs = new URLSearchParams({ days: String(days), lang, tz_offset_min: String(new Date().getTimezoneOffset()) });
+              if (branchId) qs.set('branch_id', String(branchId));
+              return `/api/export/report.csv?${qs}`;
+            }}
+          />
+        )}
         <div className="inline-flex p-1 rounded-xl bg-white ring-1 ring-slate-200/80 shadow-2xs">
           {[7, 30, 90, 365].map((d) => (
             <button
@@ -74,6 +88,7 @@ export function ReportsPage({ lang, branchId }: Props) {
               {lang === 'ar' ? `آخر ${d} يوم` : `Last ${d}d`}
             </button>
           ))}
+        </div>
         </div>
       </div>
 

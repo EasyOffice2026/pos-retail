@@ -74,9 +74,15 @@ export function classifySparePartType(item: CatalogItem): SparePartCategoryKey {
   ) {
     return 'filters';
   }
-  const isCoolant = text.includes('coolant') || text.includes('ماء راديتر') || text.includes('fld-cool');
+  const isCoolantFluid =
+    text.includes('ماء راديتر') ||
+    text.includes('ماء رديتر') ||
+    text.includes('radiator coolant') ||
+    text.includes('antifreeze') ||
+    text.includes('fld-cool') ||
+    (text.includes('coolant') && !text.includes('radiator') && !text.includes('rad-'));
   if (
-    !isCoolant &&
+    !isCoolantFluid &&
     (text.includes('radiator') ||
       text.includes('راديتر') ||
       text.includes('رديتر') ||
@@ -110,8 +116,14 @@ export function detectPartVisualKind(item: CatalogItem): PartVisualKind {
   if (text.includes('ac filter') || text.includes('a/c filter') || text.includes('cabin') || text.includes('فلتر مكيف') || text.includes('flt-ac')) return 'ac_filter';
   if (text.includes('transmission') || text.includes('قير') || item.part_subsystem_code === 'chs_transmission') return 'transmission';
   if (text.includes('filter') || text.includes('فلتر') || text.includes('flt-')) return 'oil_filter';
-  const isCoolant = text.includes('coolant') || text.includes('ماء راديتر') || text.includes('fld-cool');
-  if (isCoolant) return 'oil';
+  const isCoolantFluid =
+    text.includes('ماء راديتر') ||
+    text.includes('ماء رديتر') ||
+    text.includes('radiator coolant') ||
+    text.includes('antifreeze') ||
+    text.includes('fld-cool') ||
+    (text.includes('coolant') && !text.includes('radiator') && !text.includes('rad-'));
+  if (isCoolantFluid) return 'oil';
   if (text.includes('radiator') || text.includes('راديتر') || text.includes('رديتر') || text.includes('rad-')) return 'radiator';
   if (text.includes('brake shoe') || text.includes('شوز') || text.includes('أقمشة') || text.includes('brk-shoe')) return 'brake_shoes';
   if (text.includes('oil') || text.includes('زيت')) return 'oil';

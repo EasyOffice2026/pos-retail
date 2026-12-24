@@ -432,7 +432,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             ("MG", "MG5"), ("MG", "MG6"), ("MG", "GT"),
         ],
         "suv": [
-            ("Toyota", "Land Cruiser"), ("Toyota", "Prado"), ("Toyota", "Fortuner"), ("Toyota", "RAV4"), ("Toyota", "HiAce"),
+            ("Toyota", "Land Cruiser"), ("Toyota", "Prado"), ("Toyota", "Fortuner"), ("Toyota", "RAV4"),
             ("Lexus", "LX600"), ("Lexus", "RX350"), ("Lexus", "GX460"),
             ("Nissan", "Patrol"), ("Nissan", "X-Trail"), ("Nissan", "Pathfinder"), ("Nissan", "Kicks"),
             ("Honda", "CR-V"), ("Honda", "Pilot"), ("Honda", "HR-V"),
@@ -445,7 +445,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             ("BMW", "X3"), ("BMW", "X5"), ("BMW", "X6"),
             ("Audi", "Q5"), ("Audi", "Q7"), ("Audi", "Q8"),
             ("Hyundai", "Tucson"), ("Hyundai", "Santa Fe"), ("Hyundai", "Palisade"), ("Hyundai", "Creta"),
-            ("Kia", "Sorento"), ("Kia", "Sportage"), ("Kia", "Telluride"), ("Kia", "Carnival"),
+            ("Kia", "Sorento"), ("Kia", "Sportage"), ("Kia", "Telluride"),
             ("Geely", "Coolray"), ("Geely", "Monjaro"), ("Geely", "Tugella"), ("Geely", "Starray"),
             ("Changan", "CS75 Plus"), ("Changan", "CS85"), ("Changan", "CS95"), ("Changan", "UNI-K"),
             ("MG", "RX5"), ("MG", "ZS"), ("MG", "HS"),
@@ -456,6 +456,9 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             ("Toyota", "Hilux"), ("Toyota", "Tundra"), ("Nissan", "Navara"),
             ("Mitsubishi", "L200"), ("GMC", "Sierra"), ("Chevrolet", "Silverado"),
             ("Ford", "F-150"), ("Ford", "Ranger"), ("Dodge", "Ram 1500"), ("Changan", "Hunter"),
+        ],
+        "van": [
+            ("Toyota", "HiAce"), ("Kia", "Carnival"),
         ],
     }
     for body_type, model_keys in body_type_by_model.items():

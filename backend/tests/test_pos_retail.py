@@ -1,0 +1,547 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
+
+from app.database import Base, get_db
+from app.main import app
+from app.seed import seed_demo_data
+
+
+@pytest.fixture()
+def client(tmp_path: Path):
+    db_url = f"sqlite:///{tmp_path / 'test.db'}"
+    test_engine = create_engine(db_url, connect_args={"check_same_thread": False}, future=True)
+
+    @event.listens_for(test_engine, "connect")
+    def _pragma(dbapi_connection, _record):
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+    TestingSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False, future=True)
+    Base.metadata.create_all(bind=test_engine)
+
+    db = TestingSession()
+    try:
+        seed_demo_data(db)
+    finally:
+        db.close()
+
+    def _override_db():
+        s = TestingSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+        test_engine.dispose()
+
+
+def _auth_header(client: TestClient, username: str = "admin", password: str = "admin123") -> dict:
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_full_garage_pos_purchasing_and_inventory_flow(client: TestClient):
+    headers = _auth_header(client)
+
+    # PIN login works for cashier
+    pin_r = client.post("/api/auth/pin-login", json={"pin_code": "1234"})
+    assert pin_r.status_code == 200
+    assert pin_r.json()["user"]["username"] == "cashier"
+
+    # Branches & catalog seeded
+    branches = client.get("/api/branches", headers=headers).json()
+    assert len(branches) == 2
+    b1, b2 = branches[0]["id"], branches[1]["id"]
+
+    # Barcode lookup
+    oil = client.get(f"/api/catalog/items/lookup?code=629100000101&branch_id={b1}", headers=headers).json()
+    assert oil["sku"] == "OIL-5W30-4L"
+    initial_oil_qty = oil["stock_qty"]
+
+    items = client.get(f"/api/catalog/items?branch_id={b1}", headers=headers).json()
+    srv_pkg = next(i for i in items if i["sku"] == "SRV-OIL-PKG")
+    brake_pads = next(i for i in items if i["sku"] == "BRK-PAD-FRT")
+    initial_pads_qty = brake_pads["stock_qty"]
+
+    # Open cashier shift
+    shift = client.post("/api/pos/shifts/open", headers=headers, json={"branch_id": b1, "opening_cash_fils": 50000}).json()
+    assert shift["status"] == "open"
+
+    # Get seeded customer & vehicle
+    custs = client.get("/api/customers", headers=headers).json()
+    cust = custs[0]
+    veh = cust["vehicles"][0]
+
+    # Hold/park a garage job ticket (1x oil change package + 1x front brake pads)
+    held = client.post(
+        "/api/pos/tickets/hold",
+        headers=headers,
+        json={
+            "branch_id": b1,
+            "customer_id": cust["id"],
+            "vehicle_id": veh["id"],
+            "odometer": 45000,
+            "ticket_notes": "Bay 2 - 45k service",
+            "lines": [
+                {"item_id": srv_pkg["id"], "qty": 1},
+                {"item_id": brake_pads["id"], "qty": 1},
+            ],
+        },
+    ).json()
+    assert held["status"] == "held"
+    assert held["total_fils"] == 18000 + 18500  # 36.500 KWD
+
+    # Checkout held job with split payment: 20 KWD cash + 10 KWD KNET + 6.500 KWD credit
+    sale = client.post(
+        "/api/pos/checkout",
+        headers=headers,
+        json={
+            "sale_id": held["id"],
+            "payments": [
+                {"method": "cash", "amount_fils": 20000},
+                {"method": "knet", "amount_fils": 10000, "reference": "KN-991"},
+                {"method": "credit", "amount_fils": 6500},
+            ],
+        },
+    ).json()
+    assert sale["status"] == "completed"
+    assert sale["invoice_no"].startswith("INV-")
+
+    # Verify stock deducted for standalone part AND bundled part of service package!
+    oil_after = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    pads_after = client.get(f"/api/catalog/items/lookup?code=BRK-PAD-FRT&branch_id={b1}", headers=headers).json()
+    assert oil_after["stock_qty"] == initial_oil_qty - 1
+    assert pads_after["stock_qty"] == initial_pads_qty - 1
+
+    # Verify customer credit balance & record payment
+    hist = client.get(f"/api/customers/{cust['id']}/history", headers=headers).json()
+    assert hist["customer"]["credit_balance_fils"] == 6500
+    pay_res = client.post(
+        f"/api/customers/{cust['id']}/payments",
+        headers=headers,
+        json={"amount_fils": 6500, "payment_method": "knet", "branch_id": b1},
+    ).json()
+    assert pay_res["credit_balance_fils"] == 0
+
+    # Partial return of brake pads with restocking
+    pad_line = next(ln for ln in sale["lines"] if ln["sku"] == "BRK-PAD-FRT")
+    ret = client.post(
+        f"/api/pos/sales/{sale['id']}/return",
+        headers=headers,
+        json={
+            "reason": "Wrong fitment",
+            "refund_method": "cash",
+            "restock_parts": True,
+            "lines": [{"sale_line_id": pad_line["id"], "qty": 1}],
+        },
+    ).json()
+    assert ret["total_refund_fils"] == 18500
+    assert ret["sale"]["status"] == "partial_refund"
+    pads_restocked = client.get(f"/api/catalog/items/lookup?code=BRK-PAD-FRT&branch_id={b1}", headers=headers).json()
+    assert pads_restocked["stock_qty"] == initial_pads_qty
+
+    # Close shift and check expected cash: 50000 opening + 20000 cash sale - 18500 cash refund = 51500
+    closed = client.post(
+        f"/api/pos/shifts/{shift['id']}/close",
+        headers=headers,
+        json={"closing_cash_fils": 51500},
+    ).json()
+    assert closed["status"] == "closed"
+    assert closed["expected_cash_fils"] == 51500
+    assert closed["variance_fils"] == 0
+
+    # Purchasing: create & receive PO, check stock increase
+    sups = client.get("/api/purchasing/suppliers", headers=headers).json()
+    po = client.post(
+        "/api/purchasing/orders",
+        headers=headers,
+        json={
+            "supplier_id": sups[0]["id"],
+            "branch_id": b1,
+            "supplier_invoice_no": "SUP-101",
+            "receive_immediately": True,
+            "lines": [{"item_id": oil["id"], "qty_ordered": 10, "unit_cost_fils": 8000}],
+        },
+    ).json()
+    assert po["status"] == "received"
+    oil_after_po = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    assert oil_after_po["stock_qty"] == initial_oil_qty - 1 + 10
+
+    # Multi-branch stock transfer
+    tr = client.post(
+        "/api/inventory/transfers",
+        headers=headers,
+        json={"from_branch_id": b1, "to_branch_id": b2, "lines": [{"item_id": oil["id"], "qty": 3}]},
+    )
+    assert tr.status_code == 200
+    oil_b1_after_tr = client.get(f"/api/catalog/items/lookup?code=OIL-5W30-4L&branch_id={b1}", headers=headers).json()
+    assert oil_b1_after_tr["stock_qty"] == initial_oil_qty - 1 + 10 - 3
+
+    # Reports summary
+    rep = client.get(f"/api/reports/summary?branch_id={b1}&days=30", headers=headers).json()
+    assert rep["sales_count"] == 1
+    assert rep["services_sales_fils"] == 18000
+    assert rep["total_purchases_fils"] == 80000
+    assert rep["stock_valuation_fils"] > 0
+
+
+def test_automotive_taxonomy_and_bidirectional_fitment(client):
+    r = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
+    assert r.status_code == 200
+    headers = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    origin_codes = {o["code"]: o["id"] for o in tax["origins"]}
+    sys_codes = {s["code"]: s["id"] for s in tax["part_systems"]}
+    assert {"JP", "US", "DE", "KR", "CN"}.issubset(origin_codes.keys())
+    assert {"engine", "gear", "chassis", "interior", "exterior"}.issubset(sys_codes.keys())
+
+    toyota = next(m for m in tax["makes"] if m["name_en"] == "Toyota")
+    camry = next(md for md in tax["models"] if md["make_id"] == toyota["id"] and md["name_en"] == "Camry")
+    gmc = next(m for m in tax["makes"] if m["name_en"] == "GMC")
+    yukon = next(md for md in tax["models"] if md["make_id"] == gmc["id"] and md["name_en"] == "Yukon")
+
+    # 1. Origin -> System -> Make -> Year lookup (American -> Chassis -> GMC -> 2024)
+    us_chassis = client.get(
+        f"/api/catalog/items?item_type=part&origin_id={origin_codes['US']}&part_system_id={sys_codes['chassis']}&make_id={gmc['id']}&year=2024&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "CHS-ARM-GMC" for i in us_chassis)
+    assert all(i["sku"] != "FLT-OIL-TOY" for i in us_chassis)
+
+    # 2. Reverse order: Year -> Make -> Model -> System (2023 -> Toyota -> Camry -> Engine)
+    jp_engine = client.get(
+        f"/api/inventory/stock?year=2023&make_id={toyota['id']}&model_id={camry['id']}&part_system_id={sys_codes['engine']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in jp_engine)
+
+    # 3. Create a new part with OEM #, Grade, Shelf Bin, and multi-vehicle fitment, then lookup by OEM #
+    created = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ENG-ALT-2025",
+            "name_en": "Alternator 150A",
+            "name_ar": "دينمو شحن 150 أمبير",
+            "item_type": "part",
+            "part_system_id": sys_codes["engine"],
+            "oem_number": "27060-25010",
+            "part_grade": "oem",
+            "shelf_location": "H-02-1",
+            "cost_fils": 45000,
+            "price_fils": 68000,
+            "fitments": [
+                {"make_id": toyota["id"], "model_id": camry["id"], "year_from": 2022, "year_to": 2026},
+                {"make_id": gmc["id"], "model_id": yukon["id"], "year_from": 2024, "year_to": 2026},
+            ],
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()
+    assert len(body["fitments"]) == 2
+    assert body["oem_number"] == "27060-25010"
+    assert body["shelf_location"] == "H-02-1"
+
+    looked_up = client.get("/api/catalog/items/lookup?code=27060-25010", headers=headers)
+    assert looked_up.status_code == 200
+    assert looked_up.json()["sku"] == "ENG-ALT-2025"
+
+    # 4. Origin-wide fitment (All Japanese cars) matches when filtering by Toyota or Toyota Camry, not GMC
+    origin_wide = client.post(
+        "/api/catalog/items",
+        headers=headers,
+        json={
+            "sku": "ELC-FUSE-JP",
+            "name_en": "Japanese Micro Fuse Kit",
+            "name_ar": "طقم فيوزات ياباني",
+            "item_type": "part",
+            "part_system_id": sys_codes["electrical"],
+            "cost_fils": 1500,
+            "price_fils": 3000,
+            "fitments": [{"origin_id": origin_codes["JP"]}],
+        },
+    )
+    assert origin_wide.status_code == 200
+    by_toyota = client.get(
+        f"/api/catalog/items?item_type=part&make_id={toyota['id']}&model_id={camry['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert any(i["sku"] == "ELC-FUSE-JP" for i in by_toyota)
+    by_gmc = client.get(
+        f"/api/inventory/stock?make_id={gmc['id']}&include_universal=false",
+        headers=headers,
+    ).json()
+    assert all(i["sku"] != "ELC-FUSE-JP" for i in by_gmc)
+
+    # 5. Interactive Car Structure sub-assemblies (Exterior, Interior, Engine, Chassis)
+    subs = tax["part_subsystems"]
+    views = {s["diagram_view"] for s in subs}
+    assert {"exterior", "interior", "engine", "chassis"}.issubset(views)
+    eng_oil = next(s for s in subs if s["code"] == "eng_oil_filters")
+    oil_items = client.get(f"/api/catalog/items?item_type=part&part_subsystem_id={eng_oil['id']}", headers=headers).json()
+    assert any(i["sku"] == "FLT-OIL-TOY" for i in oil_items)
+    assert all(i["part_subsystem_id"] == eng_oil["id"] for i in oil_items)
+
+    ext_head = next(s for s in subs if s["code"] == "ext_headlights")
+    ext_stock = client.get(f"/api/inventory/stock?part_subsystem_id={ext_head['id']}", headers=headers).json()
+    assert any(i["sku"] == "EXT-HDL-TLC" for i in ext_stock)
+
+
+def test_car_explorer_zone_stock_status_per_branch(client):
+    """The Car Structure parts panel reads stock_qty / is_low_stock / low_stock_threshold per zone and branch."""
+    headers = _auth_header(client)
+    branches = client.get("/api/branches", headers=headers).json()
+    b1, b2 = branches[0]["id"], branches[1]["id"]
+    subs = {s["code"]: s for s in client.get("/api/catalog/taxonomy", headers=headers).json()["part_subsystems"]}
+
+    def zone_parts(code: str, branch_id: int) -> dict[str, dict]:
+        rows = client.get(
+            f"/api/catalog/items?item_type=part&part_subsystem_id={subs[code]['id']}&branch_id={branch_id}",
+            headers=headers,
+        ).json()
+        assert rows, f"zone {code} has no parts"
+        assert all(r["part_subsystem_id"] == subs[code]["id"] for r in rows)
+        return {r["sku"]: r for r in rows}
+
+    # In stock: front brake pads, 14 at branch 1 (threshold 5), 6 at branch 2
+    pads_b1 = zone_parts("chs_brakes_front", b1)["BRK-PAD-FRT"]
+    assert pads_b1["stock_qty"] == 14
+    assert pads_b1["is_low_stock"] is False
+    assert pads_b1["shelf_location"] == "B-01-1"
+    assert pads_b1["oem_number"] == "04465-33480"
+    assert pads_b1["price_fils"] == 18500
+    assert zone_parts("chs_brakes_front", b2)["BRK-PAD-FRT"]["stock_qty"] == 6
+
+    # Low: spark plugs, 4 at branch 1 with threshold 6
+    plugs = zone_parts("eng_ignition_fuel", b1)["SPK-IRID-4"]
+    assert plugs["stock_qty"] == 4
+    assert plugs["low_stock_threshold"] == 6
+    assert plugs["is_low_stock"] is True
+
+    # Out of stock: take all spark plugs off the shelf at branch 1; branch 2 keeps its 3
+    adj = client.post(
+        "/api/inventory/adjust",
+        headers=headers,
+        json={"branch_id": b1, "item_id": plugs["id"], "qty_delta": -4, "notes": "test: empty shelf"},
+    )
+    assert adj.status_code == 200, adj.text
+    plugs_out = zone_parts("eng_ignition_fuel", b1)["SPK-IRID-4"]
+    assert plugs_out["stock_qty"] == 0
+    assert plugs_out["is_low_stock"] is True
+    assert zone_parts("eng_ignition_fuel", b2)["SPK-IRID-4"]["stock_qty"] == 3
+
+
+NEW_BODY_ZONES = {
+    "front": ["frt_windshield", "frt_hood", "frt_headlight_l", "frt_headlight_r", "frt_grille", "frt_fog_l", "frt_fog_r", "frt_bumper"],
+    "rear": ["rer_glass", "rer_trunk", "rer_taillight_l", "rer_taillight_r", "rer_bumper", "rer_exhaust", "rer_cargo_bed"],
+    "left": ["lft_mirror", "lft_fender_front", "lft_door_front", "lft_door_rear", "lft_quarter", "bdy_fuel_door"],
+    "right": ["rgt_mirror", "rgt_fender_front", "rgt_door_front", "rgt_door_rear", "rgt_quarter"],
+}
+OLD_EXTERIOR_ZONES = ["ext_headlights", "ext_grille_bumper", "ext_hood_fenders", "ext_mirrors_glass", "ext_rear_tail"]
+
+
+def test_finer_body_zones_per_view(client):
+    headers = _auth_header(client)
+    subs = client.get("/api/catalog/taxonomy", headers=headers).json()["part_subsystems"]
+    by_code = {s["code"]: s for s in subs}
+
+    # New zones exist in their own views, with both languages and a hotspot key
+    for view, codes in NEW_BODY_ZONES.items():
+        for code in codes:
+            s = by_code[code]
+            assert s["diagram_view"] == view
+            assert s["hotspot_key"] == code
+            assert s["name_en"] and s["name_ar"]
+        # API order inside a view = the diagram numbering, so it must follow the seed order
+        assert [s["code"] for s in subs if s["diagram_view"] == view] == codes
+
+    assert (by_code["rer_cargo_bed"]["name_en"], by_code["rer_cargo_bed"]["name_ar"]) == ("Cargo Bed", "الحوض")
+
+    # Old coarse zones are untouched, so existing items stay linked
+    for code in OLD_EXTERIOR_ZONES:
+        assert by_code[code]["diagram_view"] == "exterior"
+
+    # Demo parts in the new zones, with stock per branch (mirror: 1 on shelf, threshold 2 -> low)
+    b1 = client.get("/api/branches", headers=headers).json()[0]["id"]
+    mirror_zone = by_code["lft_mirror"]["id"]
+    rows = client.get(f"/api/catalog/items?part_subsystem_id={mirror_zone}&branch_id={b1}", headers=headers).json()
+    mirror = next(r for r in rows if r["sku"] == "EXT-MIR-CAM-L")
+    assert mirror["stock_qty"] == 1
+    assert mirror["is_low_stock"] is True
+    assert mirror["part_subsystem_view"] == "left"
+
+    # New views are accepted when staff add a zone by hand
+    sys_id = next(s["part_system_id"] for s in subs if s["code"] == "frt_bumper")
+    created = client.post(
+        "/api/catalog/taxonomy/part-subsystems",
+        headers=headers,
+        json={"part_system_id": sys_id, "code": "frt_tow_hook", "name_en": "Tow Hook Cover", "name_ar": "غطاء خطاف السحب", "diagram_view": "front"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["diagram_view"] == "front"
+
+
+def test_seed_upgrades_an_old_database_without_breaking_links(tmp_path: Path):
+    """Simulate the live DB (no demo data) that only has the old zones, then restart = run the seed again."""
+    from app.models import Item, PartSubsystem
+    from app.seed import seed_automotive_taxonomy
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}", future=True)
+    Base.metadata.create_all(bind=eng)
+    Session = sessionmaker(bind=eng, future=True)
+    new_codes = [c for codes in NEW_BODY_ZONES.values() for c in codes]
+
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        # Make it look like the database from before this change
+        db.query(PartSubsystem).filter(PartSubsystem.code.in_(new_codes)).delete(synchronize_session=False)
+        old_zone = db.query(PartSubsystem).filter(PartSubsystem.code == "ext_hood_fenders").one()
+        item = Item(sku="REAL-DOOR-1", name_en="Door", name_ar="باب", part_subsystem_id=old_zone.id, part_system_id=old_zone.part_system_id)
+        db.add(item)
+        db.commit()
+        old_ids = {s.code: s.id for s in db.query(PartSubsystem).all()}
+        item_id = item.id
+
+    # Restart #1: new zones are added, nothing old changes
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        after = {s.code: s for s in db.query(PartSubsystem).all()}
+        assert set(new_codes) <= after.keys()
+        assert {c: after[c].id for c in old_ids} == old_ids
+        assert after["ext_hood_fenders"].diagram_view == "exterior"
+        assert db.get(Item, item_id).part_subsystem_id == old_ids["ext_hood_fenders"]
+        count = len(after)
+
+    # Restart #2: idempotent, no duplicates
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        assert db.query(PartSubsystem).count() == count
+    eng.dispose()
+
+
+def test_vehicle_model_body_type_for_car_explorer(client):
+    headers = _auth_header(client)
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    makes = {m["id"]: m["name_en"] for m in tax["makes"]}
+    body = {(makes[md["make_id"]], md["name_en"]): md["body_type"] for md in tax["models"]}
+    assert body[("Toyota", "Camry")] == "sedan"
+    assert body[("Toyota", "Land Cruiser")] == "suv"
+    assert body[("Toyota", "Hilux")] == "pickup"
+
+    toyota_id = next(i for i, n in makes.items() if n == "Toyota")
+    r = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": toyota_id, "name_en": "Hiace", "name_ar": "هايس", "body_type": "Van"},
+        headers=headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["body_type"] == "van"
+    model_id = r.json()["id"]
+
+    # Unknown values are stored as empty (the explorer then uses the sedan drawing)
+    r = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": toyota_id, "name_en": "Odd", "name_ar": "غريب", "body_type": "boat"},
+        headers=headers,
+    )
+    assert r.json()["body_type"] is None
+
+    r = client.patch(f"/api/catalog/taxonomy/models/{model_id}", json={"body_type": "hatchback"}, headers=headers)
+    assert r.status_code == 200 and r.json()["body_type"] == "hatchback"
+    assert client.patch("/api/catalog/taxonomy/models/999999", json={"body_type": "van"}, headers=headers).status_code == 404
+
+    cashier = _auth_header(client, "cashier", "cashier123")
+    assert client.patch(f"/api/catalog/taxonomy/models/{model_id}", json={"body_type": "van"}, headers=cashier).status_code == 403
+
+
+def test_change_body_type_of_an_existing_model_from_the_catalog_screen(client):
+    """Catalog > taxonomy > Model: the list of existing models saves each change with PATCH, then reloads the taxonomy."""
+    headers = _auth_header(client)
+    storekeeper = _auth_header(client, "storekeeper", "store123")
+    tax = client.get("/api/catalog/taxonomy", headers=headers).json()
+    nissan_id = next(m["id"] for m in tax["makes"] if m["name_en"] == "Nissan")
+    created = client.post(
+        "/api/catalog/taxonomy/models",
+        json={"make_id": nissan_id, "name_en": "Navara", "name_ar": "نافارا"},
+        headers=headers,
+    ).json()
+    assert created["body_type"] is None  # added earlier without a body type: the explorer shows the sedan
+
+    def body_in_list() -> str | None:
+        models = client.get("/api/catalog/taxonomy", headers=storekeeper).json()["models"]
+        return next(md["body_type"] for md in models if md["id"] == created["id"])
+
+    # Storekeepers manage the catalog too, so they may set it
+    r = client.patch(f"/api/catalog/taxonomy/models/{created['id']}", json={"body_type": "pickup"}, headers=storekeeper)
+    assert r.status_code == 200, r.text
+    assert body_in_list() == "pickup"
+
+    # "Not set" in the screen sends null: back to the sedan drawings
+    r = client.patch(f"/api/catalog/taxonomy/models/{created['id']}", json={"body_type": None}, headers=storekeeper)
+    assert r.status_code == 200 and r.json()["body_type"] is None
+    assert body_in_list() is None
+
+
+def test_body_type_column_is_added_to_an_old_database_and_never_overwritten(tmp_path: Path):
+    """Live DB from before this change has no body_type column. Restart = add column + run the seed."""
+    from sqlalchemy import text
+
+    from app.main import _ensure_item_taxonomy_columns
+    from app.models import VehicleMake, VehicleModel
+    from app.seed import seed_automotive_taxonomy
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}", future=True)
+    Base.metadata.create_all(bind=eng)
+    Session = sessionmaker(bind=eng, future=True)
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+        model_count = db.query(VehicleModel).count()
+    with eng.begin() as conn:
+        conn.execute(text("ALTER TABLE vehicle_models DROP COLUMN body_type"))
+
+    # Restart #1: the column comes back and built-in models get their body type
+    _ensure_item_taxonomy_columns(eng)
+    _ensure_item_taxonomy_columns(eng)  # running it twice is harmless
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+
+    def camry(db):
+        return (
+            db.query(VehicleModel)
+            .join(VehicleMake, VehicleMake.id == VehicleModel.make_id)
+            .filter(VehicleMake.name_en == "Toyota", VehicleModel.name_en == "Camry")
+            .one()
+        )
+
+    with Session() as db:
+        assert db.query(VehicleModel).count() == model_count
+        assert camry(db).body_type == "sedan"
+        # A garage changes it by hand
+        camry(db).body_type = "hatchback"
+        db.commit()
+
+    # Restart #2: the garage's choice is kept (both changed and cleared to None)
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+    with Session() as db:
+        assert camry(db).body_type == "hatchback"
+        camry(db).body_type = None
+        db.commit()
+    with Session() as db:
+        seed_automotive_taxonomy(db, backfill_demo_parts=False)
+    with Session() as db:
+        assert camry(db).body_type is None
+        assert db.query(VehicleModel).count() == model_count
+    eng.dispose()

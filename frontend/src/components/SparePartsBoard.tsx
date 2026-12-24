@@ -147,6 +147,14 @@ export function SparePartsBoard({
     return map;
   }, [taxonomy, fitFilter, selectedMakeModels, partsForBrandBadges]);
 
+  const yearOptions = useMemo(() => {
+    const base = Array.from({ length: 17 }, (_, idx) => 2026 - idx);
+    if (fitFilter.year && !base.includes(fitFilter.year)) {
+      return [fitFilter.year, ...base].sort((a, b) => b - a);
+    }
+    return base;
+  }, [fitFilter.year]);
+
   if (!taxonomy) return null;
 
   const hasSelection = Boolean(
@@ -208,6 +216,8 @@ export function SparePartsBoard({
     if (bt === 'sedan') return t(lang, 'Sedan', 'سيدان');
     if (bt === 'suv') return t(lang, 'SUV', 'دفع رباعي');
     if (bt === 'pickup') return t(lang, 'Pickup', 'بيك أب');
+    if (bt === 'van') return t(lang, 'Van', 'فان');
+    if (bt === 'hatchback') return t(lang, 'Hatchback', 'هاتشباك');
     return null;
   };
 
@@ -457,7 +467,7 @@ export function SparePartsBoard({
                 className="px-2.5 py-1 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
                 <option value="">{t(lang, 'All Years', 'كل السنوات')}</option>
-                {Array.from({ length: 15 }, (_, idx) => 2026 - idx).map((yr) => (
+                {yearOptions.map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
                   </option>

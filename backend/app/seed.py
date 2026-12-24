@@ -494,6 +494,11 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         "EXT-MIR-CAM-L": "lft_mirror",
         "EXT-TL-LC-R": "rer_taillight_r",
         "EXT-DR-PTL-FL": "lft_door_front",
+        "RAD-NIS-PTL": "eng_cooling",
+        "FLT-OIL-MIT": "eng_oil_filters",
+        "FLT-AIR-MIT": "eng_belts_timing",
+        "FLT-AC-NIS": "int_ac_vents",
+        "BRK-SHOE-NIS": "chs_brakes_rear",
     }
 
     if not backfill_demo_parts or db.query(ItemFitment).count() > 0:
@@ -557,7 +562,18 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
     # 5. Add multi-origin demo parts (American, German, Korean, Chinese, Japanese body/gear/chassis)
     branches = db.query(Branch).all()
     admin = db.query(User).filter(User.role == "admin").first()
-    cat_brk = db.query(Category).filter(Category.item_type == "part").first()
+    part_cats = db.query(Category).filter(Category.item_type == "part").all()
+    cat_by_name = {c.name_en.lower(): c for c in part_cats}
+    cat_default = part_cats[0] if part_cats else None
+
+    def _category_for_part(sku_code: str, sys_code: str):
+        if sku_code.startswith("FLT-"):
+            return cat_by_name.get("filters") or cat_default
+        if sku_code.startswith(("BRK-", "CHS-")) or sys_code in ("brakes", "chassis"):
+            return cat_by_name.get("brakes & suspension") or cat_default
+        if sku_code.startswith(("ELC-", "BAT-", "SPK-")) or sys_code == "electrical":
+            return cat_by_name.get("batteries & electrical") or cat_default
+        return cat_default
     extra_parts = [
         (
             "CHS-ARM-GMC", "629100000501",
@@ -620,17 +636,48 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             "exterior", "H010A-1LBMA", "oem", "H-01-1", "Nissan Genuine", "Primer", "pcs", 120000, 165000, 1, 2, 1,
             [("Nissan", "Patrol", 2019, 2026)],
         ),
+        (
+            "RAD-NIS-PTL", "629100000511",
+            "Aluminum Radiator Assembly - Patrol Y62", "راديتر ألمنيوم كامل - نيسان باترول",
+            "engine", "21460-1LB0A", "oem", "C-02-1", "Nissan Genuine", "V8 Heavy Duty", "pcs", 58000, 82000, 2, 6, 3,
+            [("Nissan", "Patrol", 2018, 2026)],
+        ),
+        (
+            "FLT-OIL-MIT", "629100000512",
+            "Oil Filter - Pajero / L200", "فلتر زيت - ميتسوبيشي باجيرو / L200",
+            "fluids", "MD352626", "oem", "A-02-4", "Mitsubishi Genuine", "Spin-On", "pcs", 1600, 3000, 10, 32, 16,
+            [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
+        ),
+        (
+            "FLT-AIR-MIT", "629100000513",
+            "Engine Air Filter - Pajero / L200", "فلتر هواء محرك - ميتسوبيشي باجيرو / L200",
+            "engine", "1500A098", "oem", "A-03-2", "Mitsubishi Genuine", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
+            [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
+        ),
+        (
+            "FLT-AC-NIS", "629100000514",
+            "Cabin A/C Filter - Patrol / Altima", "فلتر مكيف كابينة - نيسان باترول / ألتيما",
+            "electrical", "27277-1LA0A", "oem", "A-04-3", "Nissan Genuine", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
+            [("Nissan", "Patrol", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
+        ),
+        (
+            "BRK-SHOE-NIS", "629100000515",
+            "Rear Brake Shoes Set - Sunny / Altima", "أقمشة فرامل خلفية (شوز) - نيسان صني / ألتيما",
+            "brakes", "44060-1HJ0A", "oem", "B-02-2", "Nissan Genuine", "Rear Drum Set", "set", 7200, 12500, 5, 12, 6,
+            [("Nissan", "Sunny", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
+        ),
     ]
     for sku, bc, en, ar, sys_code, oem, grade, bin_loc, brand, var, unit, cost, price, thresh, q1, q2, fits in extra_parts:
         if db.query(Item).filter(Item.sku == sku).first():
             continue
+        cat_obj = _category_for_part(sku, sys_code)
         it = Item(
             sku=sku,
             barcode=bc,
             name_en=en,
             name_ar=ar,
             item_type="part",
-            category_id=cat_brk.id if cat_brk else None,
+            category_id=cat_obj.id if cat_obj else None,
             part_system_id=sys_map[sys_code].id,
             part_subsystem_id=sub_map[demo_subsystem_by_sku[sku]].id if sku in demo_subsystem_by_sku and demo_subsystem_by_sku[sku] in sub_map else None,
             brand=brand,

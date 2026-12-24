@@ -47,7 +47,16 @@ export function App() {
   const [page, setPage] = useState('pos');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchId, setBranchId] = useState<number | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -159,8 +168,9 @@ export function App() {
           </div>
         </div>
         <button
-          onClick={() => setMobileNavOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+          onClick={() => setSidebarOpen(false)}
+          className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition"
+          aria-label={t(lang, 'Close menu', 'إغلاق القائمة')}
         >
           <X className="w-4 h-4" />
         </button>
@@ -182,7 +192,7 @@ export function App() {
                     key={n.id}
                     onClick={() => {
                       setPage(n.id);
-                      setMobileNavOpen(false);
+                      setSidebarOpen(false);
                     }}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                       active
@@ -227,27 +237,23 @@ export function App() {
 
   return (
     <div className="min-h-screen flex bg-[#f4f6f9]">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 lg:start-0 z-30 shadow-xl">
-        {SidebarContent}
-      </aside>
-
-      {/* Mobile Sidebar Drawer */}
-      {mobileNavOpen && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={() => setMobileNavOpen(false)} />
-          <div className="relative w-64 max-w-[80vw] h-full z-10 shadow-2xl">{SidebarContent}</div>
+      {/* Collapsible Sidebar Drawer (hidden by default for full-width workspace) */}
+      {sidebarOpen && (
+        <div className="no-print fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative w-64 max-w-[82vw] h-full z-10 shadow-2xl">{SidebarContent}</aside>
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:ps-60">
+      {/* Main Content Area (full width) */}
+      <div className="flex-1 flex flex-col min-w-0">
         <header className="no-print sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 -ms-1 rounded-xl text-slate-600 hover:bg-slate-100"
-              aria-label="Open menu"
+              onClick={() => setSidebarOpen((v) => !v)}
+              className="p-2 -ms-1 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
+              aria-label={t(lang, 'Open menu', 'فتح القائمة')}
+              title={t(lang, 'Menu', 'القائمة')}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -299,7 +305,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 max-w-[1640px] w-full mx-auto">
+        <main className={`flex-1 p-3 sm:p-4 lg:p-5 w-full mx-auto ${page === 'pos' ? '' : 'max-w-[1640px]'}`}>
           {page === 'pos' && <PosTerminalPage lang={lang} branchId={branchId} />}
           {page === 'dashboard' && canSeeCosts && <DashboardPage lang={lang} branchId={branchId} onNavigate={setPage} />}
           {page === 'sales' && <SalesHistoryPage lang={lang} branchId={branchId} canExport={canExport} />}

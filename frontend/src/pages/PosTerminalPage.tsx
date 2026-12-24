@@ -25,9 +25,15 @@ import { t, tr, trUnit } from '../lib/i18n';
 import { CatalogItem, Category, Customer, Lang, Sale, Shift, TaxonomyData } from '../types';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { CarStructureExplorer } from '../components/CarStructureExplorer';
+import { SparePartsBoard } from '../components/SparePartsBoard';
+import { PartIllustration } from '../components/PartIllustration';
+import {
+  SparePartCategoryKey,
+  classifySparePartType,
+  detectPartVisualKind,
+} from '../lib/sparePartType';
 import {
   EMPTY_FITMENT_FILTER,
-  FitmentFilterBar,
   FitmentFilterState,
   formatFitmentBadge,
   matchesFitmentFilter,
@@ -55,6 +61,8 @@ export function PosTerminalPage({ lang, branchId }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [taxonomy, setTaxonomy] = useState<TaxonomyData | null>(null);
   const [fitFilter, setFitFilter] = useState<FitmentFilterState>(EMPTY_FITMENT_FILTER);
+  const [partType, setPartType] = useState<SparePartCategoryKey | null>(null);
+  const [showSpareBoard, setShowSpareBoard] = useState(true);
   const [showCarStructure, setShowCarStructure] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [heldJobs, setHeldJobs] = useState<Sale[]>([]);
@@ -460,24 +468,32 @@ export function PosTerminalPage({ lang, branchId }: Props) {
     );
   }
 
+  const matchesSearch = (it: CatalogItem) => {
+    if (!search.trim()) return true;
+    const n = search.trim().toLowerCase();
+    return (
+      it.sku.toLowerCase().includes(n) ||
+      (it.barcode ?? '').toLowerCase().includes(n) ||
+      (it.oem_number ?? '').toLowerCase().includes(n) ||
+      (it.shelf_location ?? '').toLowerCase().includes(n) ||
+      it.name_en.toLowerCase().includes(n) ||
+      it.name_ar.toLowerCase().includes(n) ||
+      it.brand.toLowerCase().includes(n) ||
+      it.variant.toLowerCase().includes(n)
+    );
+  };
+
+  const boardItems = items.filter((it) => {
+    if (catFilter && it.category_id !== catFilter) return false;
+    return matchesSearch(it);
+  });
+
   const filteredItems = items.filter((it) => {
     if (typeFilter !== 'all' && it.item_type !== typeFilter) return false;
     if (catFilter && it.category_id !== catFilter) return false;
+    if (typeFilter !== 'service' && partType && (it.item_type !== 'part' || classifySparePartType(it) !== partType)) return false;
     if (typeFilter !== 'service' && !matchesFitmentFilter(it, fitFilter, taxonomy)) return false;
-    if (search.trim()) {
-      const n = search.trim().toLowerCase();
-      return (
-        it.sku.toLowerCase().includes(n) ||
-        (it.barcode ?? '').toLowerCase().includes(n) ||
-        (it.oem_number ?? '').toLowerCase().includes(n) ||
-        (it.shelf_location ?? '').toLowerCase().includes(n) ||
-        it.name_en.toLowerCase().includes(n) ||
-        it.name_ar.toLowerCase().includes(n) ||
-        it.brand.toLowerCase().includes(n) ||
-        it.variant.toLowerCase().includes(n)
-      );
-    }
-    return true;
+    return matchesSearch(it);
   });
 
   const payMethodOptions = [
@@ -612,20 +628,47 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                 </button>
               ))}
             {typeFilter !== 'service' && (
-              <button
-                type="button"
-                onClick={() => setShowCarStructure((v) => !v)}
-                className={`ms-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                  showCarStructure || fitFilter.partSubsystemId
-                    ? 'bg-slate-900 text-white shadow-xs ring-1 ring-blue-500/40'
-                    : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                {t(lang, 'Car Structure', 'هيكل السيارة')}
-              </button>
+              <div className="ms-auto flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSpareBoard((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    showSpareBoard || partType
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {t(lang, 'Spare Parts', 'قطع الغيار')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCarStructure((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    showCarStructure || fitFilter.partSubsystemId
+                      ? 'bg-slate-900 text-white shadow-xs ring-1 ring-blue-500/40'
+                      : 'bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  {t(lang, 'Car Structure', 'هيكل السيارة')}
+                </button>
+              </div>
             )}
           </div>
+
+          {/* 3-Row Visual Spare Parts Layout (Part Types -> Origin -> Brand Trademarks with availability) */}
+          {typeFilter !== 'service' && showSpareBoard && (
+            <SparePartsBoard
+              lang={lang}
+              taxonomy={taxonomy}
+              items={boardItems}
+              partType={partType}
+              onChangePartType={setPartType}
+              fitFilter={fitFilter}
+              onChangeFilter={setFitFilter}
+            />
+          )}
 
           {/* Interactive Visual Car Structure Explorer */}
           {typeFilter !== 'service' && showCarStructure && (
@@ -637,17 +680,6 @@ export function PosTerminalPage({ lang, branchId }: Props) {
               onChangeFilter={setFitFilter}
               onClose={() => setShowCarStructure(false)}
               onAddToSale={addItemToCart}
-            />
-          )}
-
-          {/* Bidirectional Automotive Fitment Filter Bar */}
-          {typeFilter !== 'service' && (
-            <FitmentFilterBar
-              lang={lang}
-              taxonomy={taxonomy}
-              value={fitFilter}
-              onChange={setFitFilter}
-              compact
             />
           )}
 
@@ -717,11 +749,18 @@ export function PosTerminalPage({ lang, branchId }: Props) {
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">
-                        {lang === 'ar' ? it.name_ar : it.name_en}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-mono truncate mt-1">
-                        {it.sku} {it.oem_number ? `· ${it.oem_number}` : it.variant ? `· ${it.variant}` : ''}
+                      <div className="flex items-start gap-2">
+                        {it.item_type === 'part' && (
+                          <PartIllustration kind={detectPartVisualKind(it)} size={36} className="shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">
+                            {lang === 'ar' ? it.name_ar : it.name_en}
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                            {it.sku} {it.oem_number ? `· ${it.oem_number}` : it.variant ? `· ${it.variant}` : ''}
+                          </div>
+                        </div>
                       </div>
                       {it.item_type === 'part' && (it.part_system_name_en || it.shelf_location || it.fitments.length > 0) && (
                         <div className="flex flex-wrap items-center gap-1 mt-1.5">

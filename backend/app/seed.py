@@ -392,7 +392,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
     for m in db.query(VehicleModel).all():
         mk = db.query(VehicleMake).filter(VehicleMake.id == m.make_id).first()
         if mk:
-            model_map[(mk.name_en, m.name_en)] = m
+            model_map[(mk.name_en.lower(), m.name_en.lower())] = m
 
     newly_created_models: set[tuple[str, str]] = set()
     for idx, (ocode, mk_en, mk_ar, models) in enumerate(makes_spec, start=1):
@@ -403,12 +403,13 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             db.flush()
             make_map[mk_en] = mk
         for md_en, md_ar in models:
-            if (mk_en, md_en) not in model_map:
+            norm_key = (mk_en.lower(), md_en.lower())
+            if norm_key not in model_map:
                 md = VehicleModel(make_id=mk.id, name_en=md_en, name_ar=md_ar)
                 db.add(md)
                 db.flush()
-                model_map[(mk_en, md_en)] = md
-                newly_created_models.add((mk_en, md_en))
+                model_map[norm_key] = md
+                newly_created_models.add(norm_key)
 
     # Body type for the Car Structure drawings. Only filled on newly created built-in models
     # or during the first backfill of a pre-body_type DB, so explicit "Not set" (None) choices persist across restarts.
@@ -458,9 +459,10 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         ],
     }
     for body_type, model_keys in body_type_by_model.items():
-        for key in model_keys:
-            md = model_map.get(key)
-            if md is not None and not md.body_type and (not any_body_type_seeded or key in newly_created_models):
+        for mk_name, md_name in model_keys:
+            norm_key = (mk_name.lower(), md_name.lower())
+            md = model_map.get(norm_key)
+            if md is not None and not md.body_type and (not any_body_type_seeded or norm_key in newly_created_models):
                 md.body_type = body_type
 
     # 3. Part Systems
@@ -612,7 +614,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         mk = make_map.get(mk_name)
         if not mk:
             return
-        md = model_map.get((mk_name, md_name)) if md_name else None
+        md = model_map.get((mk_name.lower(), md_name.lower())) if md_name else None
         db.add(
             ItemFitment(
                 item_id=item.id,

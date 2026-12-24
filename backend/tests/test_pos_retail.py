@@ -813,3 +813,22 @@ def test_csv_export_keeps_arabic_text_and_filters_sales_by_date(client):
     flat = [c for r in rows for c in r]
     assert "صافي المبيعات (د.ك)" in flat and plugs["name_ar"] in flat
 
+
+def test_catalog_export_of_the_parts_on_screen_keeps_the_cost_rule(client):
+    # The Catalog's Spare Parts board filters in the browser, so the button sends the ids on screen
+    admin = _auth_header(client)
+    manager = _auth_header(client, "manager", "manager123")
+    cashier = _auth_header(client, "cashier", "cashier123")
+    b1 = client.get("/api/branches", headers=admin).json()[0]["id"]
+    items = client.get(f"/api/catalog/items?branch_id={b1}", headers=admin).json()
+    picked = [items[3]["id"], items[0]["id"], items[3]["id"], 999999]  # order kept, duplicate and unknown id dropped
+
+    rows = _read_csv(client.post(f"/api/export/parts.csv?branch_id={b1}&lang=ar", headers=cashier, json={"ids": picked}))
+    assert [r[0] for r in rows[1:]] == [items[3]["sku"], items[0]["sku"]]
+    assert "التكلفة (د.ك)" not in rows[0] and all(len(r) == len(rows[0]) for r in rows)
+    assert rows[1][3] == items[3]["name_ar"]
+
+    rows = _read_csv(client.post(f"/api/export/parts.csv?branch_id={b1}", headers=manager, json={"ids": picked}))
+    assert "Cost (KWD)" in rows[0] and len(rows) == 3
+    assert client.post("/api/export/parts.csv", json={"ids": picked}).status_code == 401
+

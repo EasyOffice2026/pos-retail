@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, joinedload
 
 from app.auth import can_see_costs, get_current_user, require_roles
@@ -118,6 +119,39 @@ def export_parts(
         model_id=model_id, year=year, part_grade=part_grade, include_universal=include_universal,
         q=q, include_inactive=False, db=db, user=user,
     )  # already without cost for a cashier
+    return _parts_csv(items, lang, user)
+
+
+class PartsExportIn(BaseModel):
+    # The parts on screen, in screen order (the Spare Parts board filters in the browser)
+    ids: list[int] = Field(max_length=50000)
+
+
+@router.post("/parts.csv")
+def export_parts_on_screen(
+    body: PartsExportIn,
+    branch_id: int | None = Query(default=None),
+    lang: str = Query(default="en"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    lang = _lang(lang)
+    all_items = list_items(
+        branch_id=branch_id, item_type=None, category_id=None, origin_id=None, part_system_id=None,
+        part_subsystem_id=None, make_id=None, model_id=None, year=None, part_grade=None,
+        include_universal=True, q=None, include_inactive=False, db=db, user=user,
+    )  # same list as the screens: already without cost for a cashier
+    by_id = {it["id"]: it for it in all_items}
+    seen: set[int] = set()
+    items = []
+    for i in body.ids:
+        if i in by_id and i not in seen:
+            seen.add(i)
+            items.append(by_id[i])
+    return _parts_csv(items, lang, user)
+
+
+def _parts_csv(items: list[dict], lang: str, user: User) -> Response:
     costs = can_see_costs(user)
     header = [
         "SKU", _h(lang, "Barcode", "الباركود"), _h(lang, "Name (EN)", "الاسم (إنجليزي)"), _h(lang, "Name (AR)", "الاسم (عربي)"),

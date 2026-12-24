@@ -45,10 +45,19 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   return res.json();
 }
 
-/** Download a CSV export from the API (with the login token) and save it under the server's file name. */
-export async function downloadFile(path: string): Promise<void> {
+/** Download a CSV export from the API (with the login token) and save it under the server's file name.
+ *  With a body, the request is a POST with that JSON body. */
+export async function downloadFile(path: string, body?: unknown): Promise<void> {
   const token = getToken();
-  const res = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const res =
+    body === undefined
+      ? await fetch(path, { headers })
+      : await fetch(path, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {

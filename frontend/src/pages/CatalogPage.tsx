@@ -12,7 +12,7 @@ import {
   detectPartVisualKind,
 } from '../lib/sparePartType';
 import { ModelBodyTypeList } from '../components/ModelBodyTypeList';
-import { ExportCsvButton, fitmentParams } from '../components/ExportCsvButton';
+import { ExportCsvButton } from '../components/ExportCsvButton';
 import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
   EMPTY_FITMENT_FILTER,
@@ -279,13 +279,13 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
           <ExportCsvButton
             lang={lang}
             path={() => {
-              // The parts on screen: same tab, search and car / system filter
-              const qs = fitmentParams(new URLSearchParams({ lang }), fitFilter);
+              const qs = new URLSearchParams({ lang });
               if (branchId) qs.set('branch_id', String(branchId));
-              if (tab !== 'all') qs.set('item_type', tab);
-              if (search.trim()) qs.set('q', search.trim());
               return `/api/export/parts.csv?${qs}`;
             }}
+            // Exactly the rows on screen (tab, search, car / system filter and the Spare Parts board type);
+            // the server builds the file and still leaves out costs for a cashier
+            body={() => ({ ids: shown.map((i) => i.id) })}
           />
           <button
             type="button"

@@ -9,11 +9,13 @@ interface Props {
   lang: Lang;
   /** Called on click, so the file always uses the filters on screen at that moment */
   path: () => string;
+  /** Optional JSON body (sent as POST), e.g. the ids of the rows on screen */
+  body?: () => unknown;
   label?: string;
 }
 
 /** "Export to Excel (CSV)" button. The server builds the file (UTF-8 with BOM) and applies the cost rule. */
-export function ExportCsvButton({ lang, path, label }: Props) {
+export function ExportCsvButton({ lang, path, body, label }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -21,7 +23,7 @@ export function ExportCsvButton({ lang, path, label }: Props) {
     setBusy(true);
     setErr('');
     try {
-      await downloadFile(path());
+      await downloadFile(path(), body?.());
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

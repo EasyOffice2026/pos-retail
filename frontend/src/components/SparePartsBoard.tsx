@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CheckCircle2, Globe2, PackageCheck, RotateCcw, Sparkles } from 'lucide-react';
+import { Car, CheckCircle2, Globe2, PackageCheck, RotateCcw, Sparkles } from 'lucide-react';
 import { t } from '../lib/i18n';
 import {
   SPARE_PART_CATEGORIES,
@@ -117,6 +117,36 @@ export function SparePartsBoard({
     });
   }, [taxonomy, fitFilter.originId, makeStats]);
 
+  // Models belonging to the selected car brand (Section 4) + live per-model part counts
+  const selectedMakeModels = useMemo(() => {
+    if (!taxonomy || !fitFilter.makeId) return [];
+    return taxonomy.models.filter((m) => m.make_id === fitFilter.makeId);
+  }, [taxonomy, fitFilter.makeId]);
+
+  const modelStats = useMemo(() => {
+    const map: Record<number, { total: number; inStock: number }> = {};
+    if (!taxonomy || !fitFilter.makeId) return map;
+    const mk = taxonomy.makes.find((m) => m.id === fitFilter.makeId);
+    for (const md of selectedMakeModels) {
+      const f: FitmentFilterState = {
+        ...fitFilter,
+        originId: mk ? mk.origin_id : fitFilter.originId,
+        makeId: fitFilter.makeId,
+        modelId: md.id,
+      };
+      let total = 0;
+      let inStock = 0;
+      for (const it of partsForBrandBadges) {
+        if (matchesFitmentFilter(it, f, taxonomy)) {
+          total += 1;
+          if ((it.stock_qty ?? 0) > 0) inStock += 1;
+        }
+      }
+      map[md.id] = { total, inStock };
+    }
+    return map;
+  }, [taxonomy, fitFilter, selectedMakeModels, partsForBrandBadges]);
+
   if (!taxonomy) return null;
 
   const hasSelection = Boolean(
@@ -165,6 +195,21 @@ export function SparePartsBoard({
 
   const selectedOrigin = taxonomy.origins.find((o) => o.id === fitFilter.originId) ?? null;
   const selectedMake = taxonomy.makes.find((m) => m.id === fitFilter.makeId) ?? null;
+  const selectedModel = taxonomy.models.find((m) => m.id === fitFilter.modelId) ?? null;
+
+  function selectModel(modelId: number | null) {
+    onChangeFilter({
+      ...fitFilter,
+      modelId: fitFilter.modelId === modelId ? null : modelId,
+    });
+  }
+
+  const bodyLabel = (bt: string | null | undefined) => {
+    if (bt === 'sedan') return t(lang, 'Sedan', 'سيدان');
+    if (bt === 'suv') return t(lang, 'SUV', 'دفع رباعي');
+    if (bt === 'pickup') return t(lang, 'Pickup', 'بيك أب');
+    return null;
+  };
 
   return (
     <div className="bg-white rounded-2xl ring-1 ring-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-5">
@@ -360,6 +405,10 @@ export function SparePartsBoard({
                 <div className="text-xs font-bold text-slate-900 leading-tight truncate w-full">
                   {lang === 'ar' ? mk.name_ar : mk.name_en}
                 </div>
+                <div className="text-[10px] text-slate-400 font-semibold tabular-nums">
+                  {taxonomy.models.filter((m) => m.make_id === mk.id).length}{' '}
+                  {t(lang, 'models', 'موديل')}
+                </div>
                 <div
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
                     available
@@ -377,6 +426,117 @@ export function SparePartsBoard({
           })}
         </div>
       </div>
+
+      {/* SECTION 4: Models under the Selected Car Brand */}
+      {selectedMake && selectedMakeModels.length > 0 && (
+        <div className="space-y-2.5 pt-3 border-t border-blue-100 bg-blue-50/40 -mx-4 sm:-mx-5 px-4 sm:px-5 pb-1 rounded-b-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+              <Car className="w-4 h-4 text-blue-600" />
+              {t(
+                lang,
+                `4. ${selectedMake.name_en} Models (${selectedMakeModels.length})`,
+                `4. موديلات ${selectedMake.name_ar} (${selectedMakeModels.length})`
+              )}
+              {selectedModel && (
+                <span className="ms-1 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold normal-case">
+                  {lang === 'ar' ? selectedModel.name_ar : selectedModel.name_en}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={fitFilter.year ?? ''}
+                onChange={(e) =>
+                  onChangeFilter({
+                    ...fitFilter,
+                    year: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+                aria-label={t(lang, 'Model Year', 'سنة الصنع')}
+                className="px-2.5 py-1 rounded-xl bg-white border border-blue-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              >
+                <option value="">{t(lang, 'All Years', 'كل السنوات')}</option>
+                {Array.from({ length: 15 }, (_, idx) => 2026 - idx).map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+            <button
+              type="button"
+              onClick={() => selectModel(null)}
+              className={`flex flex-col items-center justify-center gap-1 p-3 rounded-xl border text-center transition min-h-[76px] ${
+                fitFilter.modelId === null
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-white text-slate-700 border-blue-200/80 hover:border-blue-400'
+              }`}
+            >
+              <span className="text-xs font-bold leading-tight">
+                {t(lang, `All ${selectedMake.name_en}`, `كل ${selectedMake.name_ar}`)}
+              </span>
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full tabular-nums ${
+                  fitFilter.modelId === null ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {makeStats[selectedMake.id]?.inStock ?? 0} {t(lang, 'avail.', 'متوفر')}
+              </span>
+            </button>
+
+            {selectedMakeModels.map((md) => {
+              const active = fitFilter.modelId === md.id;
+              const ms = modelStats[md.id] ?? { total: 0, inStock: 0 };
+              const avail = ms.inStock > 0;
+              const bt = bodyLabel(md.body_type);
+              return (
+                <button
+                  key={md.id}
+                  type="button"
+                  onClick={() => selectModel(md.id)}
+                  className={`flex flex-col items-center justify-center gap-1 p-3 rounded-xl border text-center transition min-h-[76px] ${
+                    active
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm ring-2 ring-blue-500/25'
+                      : avail
+                        ? 'bg-white text-slate-900 border-blue-200/80 hover:border-blue-500 hover:shadow-xs'
+                        : 'bg-white/75 text-slate-500 border-slate-200/80 hover:bg-white hover:text-slate-800'
+                  }`}
+                >
+                  <span className="text-xs font-bold leading-tight truncate w-full">
+                    {lang === 'ar' ? md.name_ar : md.name_en}
+                  </span>
+                  <div className="flex items-center gap-1 flex-wrap justify-center">
+                    {bt && (
+                      <span
+                        className={`text-[9.5px] font-semibold px-1.5 py-0.2 rounded ${
+                          active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {bt}
+                      </span>
+                    )}
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full tabular-nums ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : avail
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {avail ? t(lang, `${ms.inStock} avail.`, `${ms.inStock} متوفر`) : t(lang, '0', '0')}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

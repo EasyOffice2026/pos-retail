@@ -1,0 +1,15 @@
+# Never send local-only files to the image build (fly deploy uploads this folder)
+.git
+**/node_modules
+frontend/dist
+frontend/*.tsbuildinfo
+backend/.venv
+backend/data
+backend/static_frontend
+**/__pycache__
+**/.pytest_cache
+*.db
+*.sqlite
+.secret_key
+.env
+.env.*

@@ -298,34 +298,87 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             db.flush()
             origin_map[code] = o
 
-    # 2. Makes & Models
+    # 2. Makes & Models (comprehensive GCC lineups)
     makes_spec: list[tuple[str, str, str, list[tuple[str, str]]]] = [
-        ("JP", "Toyota", "تويوتا", [("Camry", "كامري"), ("Land Cruiser", "لاندكروزر"), ("Prado", "برادو"), ("Hilux", "هايلكس"), ("Corolla", "كورولا")]),
-        ("JP", "Lexus", "لكزس", [("ES350", "ES350"), ("LX600", "LX600")]),
-        ("JP", "Nissan", "نيسان", [("Patrol", "باترول"), ("Altima", "ألتيما"), ("Sunny", "صني")]),
-        ("JP", "Honda", "هوندا", [("Accord", "أكورد"), ("CR-V", "CR-V")]),
-        ("JP", "Mitsubishi", "ميتسوبيشي", [("Pajero", "باجيرو"), ("L200", "L200")]),
-        ("US", "GMC", "جي إم سي", [("Yukon", "يوكن"), ("Sierra", "سييرا")]),
-        ("US", "Chevrolet", "شيفروليه", [("Tahoe", "تاهو"), ("Silverado", "سلفرادو"), ("Malibu", "ماليبو")]),
-        ("US", "Ford", "فورد", [("Expedition", "إكسبيديشن"), ("F-150", "F-150"), ("Explorer", "إكسبلورر")]),
-        ("US", "Dodge", "دودج", [("Charger", "تشارجر"), ("Durango", "دورانجو")]),
-        ("DE", "Mercedes-Benz", "مرسيدس بنز", [("C-Class", "الفئة C"), ("E-Class", "الفئة E"), ("G-Class", "الفئة G"), ("S-Class", "الفئة S")]),
-        ("DE", "BMW", "بي إم دبليو", [("3 Series", "الفئة الثالثة"), ("5 Series", "الفئة الخامسة"), ("X5", "X5")]),
-        ("DE", "Audi", "أودي", [("Q7", "Q7"), ("A6", "A6")]),
-        ("KR", "Hyundai", "هيونداي", [("Sonata", "سوناتا"), ("Elantra", "إلنترا"), ("Tucson", "توسان")]),
-        ("KR", "Kia", "كيا", [("K5", "K5"), ("Sorento", "سورينتو"), ("Sportage", "سبورتاج")]),
-        ("CN", "Geely", "جيلي", [("Coolray", "كولراي"), ("Monjaro", "مونجارو")]),
-        ("CN", "Changan", "شانجان", [("CS75 Plus", "CS75 بلس"), ("UNI-K", "يوني-كيه")]),
-        ("CN", "MG", "إم جي", [("RX5", "RX5"), ("ZS", "ZS")]),
-        ("CN", "Haval", "هافال", [("H6", "H6")]),
-        ("EU", "Land Rover", "لاند روفر", [("Range Rover", "رينج روفر"), ("Defender", "ديفندر")]),
+        ("JP", "Toyota", "تويوتا", [
+            ("Camry", "كامري"), ("Yaris", "يارس"), ("Corolla", "كورولا"), ("Prado", "برادو"),
+            ("Land Cruiser", "لاندكروزر"), ("Hilux", "هايلكس"), ("Fortuner", "فورتشنر"),
+            ("RAV4", "راف فور"), ("Avalon", "أفالون"), ("HiAce", "هايس"), ("Tundra", "تندرا"),
+        ]),
+        ("JP", "Lexus", "لكزس", [
+            ("ES350", "ES350"), ("LX600", "LX600"), ("RX350", "RX350"), ("IS300", "IS300"),
+            ("GX460", "GX460"), ("LS500", "LS500"),
+        ]),
+        ("JP", "Nissan", "نيسان", [
+            ("Patrol", "باترول"), ("Altima", "ألتيما"), ("Sunny", "صني"), ("X-Trail", "إكس تريل"),
+            ("Pathfinder", "باثفايندر"), ("Maxima", "مكسيما"), ("Kicks", "كيكس"), ("Navara", "نافارا"),
+        ]),
+        ("JP", "Honda", "هوندا", [
+            ("Accord", "أكورد"), ("Civic", "سيفيك"), ("CR-V", "CR-V"), ("Pilot", "بايلوت"),
+            ("City", "سيتي"), ("HR-V", "HR-V"),
+        ]),
+        ("JP", "Mitsubishi", "ميتسوبيشي", [
+            ("Pajero", "باجيرو"), ("L200", "L200"), ("Outlander", "أوتلاندر"),
+            ("Montero Sport", "مونتيرو سبورت"), ("Lancer", "لانسر"), ("ASX", "ASX"), ("Xpander", "إكسباندر"),
+        ]),
+        ("US", "GMC", "جي إم سي", [
+            ("Yukon", "يوكن"), ("Sierra", "سييرا"), ("Terrain", "تيرين"), ("Acadia", "أكاديا"),
+        ]),
+        ("US", "Chevrolet", "شيفروليه", [
+            ("Tahoe", "تاهو"), ("Silverado", "سلفرادو"), ("Suburban", "سوبربان"),
+            ("Malibu", "ماليبو"), ("Captiva", "كابتيفا"), ("Traverse", "ترافيرس"),
+        ]),
+        ("US", "Ford", "فورد", [
+            ("Expedition", "إكسبيديشن"), ("F-150", "F-150"), ("Explorer", "إكسبلورر"),
+            ("Taurus", "تورس"), ("Mustang", "موستانج"), ("Ranger", "رينجر"), ("Territory", "تيريتوري"),
+        ]),
+        ("US", "Dodge", "دودج", [
+            ("Charger", "تشارجر"), ("Challenger", "تشالنجر"), ("Durango", "دورانجو"), ("Ram 1500", "رام 1500"),
+        ]),
+        ("DE", "Mercedes-Benz", "مرسيدس بنز", [
+            ("C-Class", "الفئة C"), ("E-Class", "الفئة E"), ("S-Class", "الفئة S"),
+            ("G-Class", "الفئة G"), ("GLE", "GLE"), ("GLC", "GLC"), ("CLA", "CLA"),
+        ]),
+        ("DE", "BMW", "بي إم دبليو", [
+            ("3 Series", "الفئة الثالثة"), ("5 Series", "الفئة الخامسة"), ("7 Series", "الفئة السابعة"),
+            ("X3", "X3"), ("X5", "X5"), ("X6", "X6"),
+        ]),
+        ("DE", "Audi", "أودي", [
+            ("A4", "A4"), ("A6", "A6"), ("Q5", "Q5"), ("Q7", "Q7"), ("Q8", "Q8"),
+        ]),
+        ("KR", "Hyundai", "هيونداي", [
+            ("Sonata", "سوناتا"), ("Elantra", "إلنترا"), ("Accent", "أكسنت"),
+            ("Tucson", "توسان"), ("Santa Fe", "سانتافي"), ("Palisade", "باليسيد"), ("Creta", "كريتا"),
+        ]),
+        ("KR", "Kia", "كيا", [
+            ("K5", "K5"), ("Cerato", "سيراتو"), ("Rio", "ريو"), ("Sportage", "سبورتاج"),
+            ("Sorento", "سورينتو"), ("Telluride", "تيلورايد"), ("Carnival", "كرنفال"),
+        ]),
+        ("CN", "Geely", "جيلي", [
+            ("Coolray", "كولراي"), ("Monjaro", "مونجارو"), ("Tugella", "توجيلا"),
+            ("Emgrand", "إمجراند"), ("Starray", "ستار راي"),
+        ]),
+        ("CN", "Changan", "شانجان", [
+            ("CS75 Plus", "CS75 بلس"), ("CS85", "CS85"), ("CS95", "CS95"),
+            ("UNI-K", "يوني-كيه"), ("Alsvin", "ألسفن"), ("Hunter", "هنتر"),
+        ]),
+        ("CN", "MG", "إم جي", [
+            ("MG5", "MG5"), ("MG6", "MG6"), ("GT", "GT"), ("RX5", "RX5"), ("ZS", "ZS"), ("HS", "HS"),
+        ]),
+        ("CN", "Haval", "هافال", [
+            ("H6", "H6"), ("Jolion", "جوليون"), ("Dargo", "دارجو"), ("H9", "H9"),
+        ]),
+        ("EU", "Land Rover", "لاند روفر", [
+            ("Range Rover", "رينج روفر"), ("Range Rover Sport", "رينج روفر سبورت"),
+            ("Defender", "ديفندر"), ("Discovery", "ديسكفري"),
+        ]),
     ]
     make_map: dict[str, VehicleMake] = {m.name_en: m for m in db.query(VehicleMake).all()}
     model_map: dict[tuple[str, str], VehicleModel] = {}
     for m in db.query(VehicleModel).all():
         mk = db.query(VehicleMake).filter(VehicleMake.id == m.make_id).first()
         if mk:
-            model_map[(mk.name_en, m.name_en)] = m
+            model_map[(mk.name_en.lower(), m.name_en.lower())] = m
 
     newly_created_models: set[tuple[str, str]] = set()
     for idx, (ocode, mk_en, mk_ar, models) in enumerate(makes_spec, start=1):
@@ -336,39 +389,69 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
             db.flush()
             make_map[mk_en] = mk
         for md_en, md_ar in models:
-            if (mk_en, md_en) not in model_map:
+            norm_key = (mk_en.lower(), md_en.lower())
+            if norm_key not in model_map:
                 md = VehicleModel(make_id=mk.id, name_en=md_en, name_ar=md_ar)
                 db.add(md)
                 db.flush()
-                model_map[(mk_en, md_en)] = md
-                newly_created_models.add((mk_en, md_en))
+                model_map[norm_key] = md
+                newly_created_models.add(norm_key)
 
     # Body type for the Car Structure drawings. Only filled on newly created built-in models
     # or during the first backfill of a pre-body_type DB, so explicit "Not set" (None) choices persist across restarts.
     any_body_type_seeded = db.query(VehicleModel).filter(VehicleModel.body_type.isnot(None)).first() is not None
     body_type_by_model: dict[str, list[tuple[str, str]]] = {
         "sedan": [
-            ("Toyota", "Camry"), ("Toyota", "Corolla"), ("Lexus", "ES350"), ("Nissan", "Altima"), ("Nissan", "Sunny"),
-            ("Honda", "Accord"), ("Chevrolet", "Malibu"), ("Dodge", "Charger"), ("Mercedes-Benz", "C-Class"),
-            ("Mercedes-Benz", "E-Class"), ("Mercedes-Benz", "S-Class"), ("BMW", "3 Series"), ("BMW", "5 Series"),
-            ("Audi", "A6"), ("Hyundai", "Sonata"), ("Hyundai", "Elantra"), ("Kia", "K5"),
+            ("Toyota", "Camry"), ("Toyota", "Yaris"), ("Toyota", "Corolla"), ("Toyota", "Avalon"),
+            ("Lexus", "ES350"), ("Lexus", "IS300"), ("Lexus", "LS500"),
+            ("Nissan", "Altima"), ("Nissan", "Sunny"), ("Nissan", "Maxima"),
+            ("Honda", "Accord"), ("Honda", "Civic"), ("Honda", "City"),
+            ("Mitsubishi", "Lancer"),
+            ("Chevrolet", "Malibu"), ("Ford", "Taurus"), ("Ford", "Mustang"),
+            ("Dodge", "Charger"), ("Dodge", "Challenger"),
+            ("Mercedes-Benz", "C-Class"), ("Mercedes-Benz", "E-Class"), ("Mercedes-Benz", "S-Class"), ("Mercedes-Benz", "CLA"),
+            ("BMW", "3 Series"), ("BMW", "5 Series"), ("BMW", "7 Series"),
+            ("Audi", "A4"), ("Audi", "A6"),
+            ("Hyundai", "Sonata"), ("Hyundai", "Elantra"), ("Hyundai", "Accent"),
+            ("Kia", "K5"), ("Kia", "Cerato"), ("Kia", "Rio"),
+            ("Geely", "Emgrand"), ("Changan", "Alsvin"),
+            ("MG", "MG5"), ("MG", "MG6"), ("MG", "GT"),
         ],
         "suv": [
-            ("Toyota", "Land Cruiser"), ("Toyota", "Prado"), ("Lexus", "LX600"), ("Nissan", "Patrol"), ("Honda", "CR-V"),
-            ("Mitsubishi", "Pajero"), ("GMC", "Yukon"), ("Chevrolet", "Tahoe"), ("Ford", "Expedition"), ("Ford", "Explorer"),
-            ("Dodge", "Durango"), ("Mercedes-Benz", "G-Class"), ("BMW", "X5"), ("Audi", "Q7"), ("Hyundai", "Tucson"),
-            ("Kia", "Sorento"), ("Kia", "Sportage"), ("Geely", "Coolray"), ("Geely", "Monjaro"), ("Changan", "CS75 Plus"),
-            ("Changan", "UNI-K"), ("MG", "RX5"), ("MG", "ZS"), ("Haval", "H6"), ("Land Rover", "Range Rover"),
-            ("Land Rover", "Defender"),
+            ("Toyota", "Land Cruiser"), ("Toyota", "Prado"), ("Toyota", "Fortuner"), ("Toyota", "RAV4"),
+            ("Lexus", "LX600"), ("Lexus", "RX350"), ("Lexus", "GX460"),
+            ("Nissan", "Patrol"), ("Nissan", "X-Trail"), ("Nissan", "Pathfinder"), ("Nissan", "Kicks"),
+            ("Honda", "CR-V"), ("Honda", "Pilot"), ("Honda", "HR-V"),
+            ("Mitsubishi", "Pajero"), ("Mitsubishi", "Outlander"), ("Mitsubishi", "Montero Sport"), ("Mitsubishi", "ASX"), ("Mitsubishi", "Xpander"),
+            ("GMC", "Yukon"), ("GMC", "Terrain"), ("GMC", "Acadia"),
+            ("Chevrolet", "Tahoe"), ("Chevrolet", "Suburban"), ("Chevrolet", "Captiva"), ("Chevrolet", "Traverse"),
+            ("Ford", "Expedition"), ("Ford", "Explorer"), ("Ford", "Territory"),
+            ("Dodge", "Durango"),
+            ("Mercedes-Benz", "G-Class"), ("Mercedes-Benz", "GLE"), ("Mercedes-Benz", "GLC"),
+            ("BMW", "X3"), ("BMW", "X5"), ("BMW", "X6"),
+            ("Audi", "Q5"), ("Audi", "Q7"), ("Audi", "Q8"),
+            ("Hyundai", "Tucson"), ("Hyundai", "Santa Fe"), ("Hyundai", "Palisade"), ("Hyundai", "Creta"),
+            ("Kia", "Sorento"), ("Kia", "Sportage"), ("Kia", "Telluride"),
+            ("Geely", "Coolray"), ("Geely", "Monjaro"), ("Geely", "Tugella"), ("Geely", "Starray"),
+            ("Changan", "CS75 Plus"), ("Changan", "CS85"), ("Changan", "CS95"), ("Changan", "UNI-K"),
+            ("MG", "RX5"), ("MG", "ZS"), ("MG", "HS"),
+            ("Haval", "H6"), ("Haval", "Jolion"), ("Haval", "Dargo"), ("Haval", "H9"),
+            ("Land Rover", "Range Rover"), ("Land Rover", "Range Rover Sport"), ("Land Rover", "Defender"), ("Land Rover", "Discovery"),
         ],
         "pickup": [
-            ("Toyota", "Hilux"), ("Mitsubishi", "L200"), ("GMC", "Sierra"), ("Chevrolet", "Silverado"), ("Ford", "F-150"),
+            ("Toyota", "Hilux"), ("Toyota", "Tundra"), ("Nissan", "Navara"),
+            ("Mitsubishi", "L200"), ("GMC", "Sierra"), ("Chevrolet", "Silverado"),
+            ("Ford", "F-150"), ("Ford", "Ranger"), ("Dodge", "Ram 1500"), ("Changan", "Hunter"),
+        ],
+        "van": [
+            ("Toyota", "HiAce"), ("Kia", "Carnival"),
         ],
     }
     for body_type, model_keys in body_type_by_model.items():
-        for key in model_keys:
-            md = model_map.get(key)
-            if md is not None and not md.body_type and (not any_body_type_seeded or key in newly_created_models):
+        for mk_name, md_name in model_keys:
+            norm_key = (mk_name.lower(), md_name.lower())
+            md = model_map.get(norm_key)
+            if md is not None and not md.body_type and (not any_body_type_seeded or norm_key in newly_created_models):
                 md.body_type = body_type
 
     # 3. Part Systems
@@ -520,7 +603,7 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         mk = make_map.get(mk_name)
         if not mk:
             return
-        md = model_map.get((mk_name, md_name)) if md_name else None
+        md = model_map.get((mk_name.lower(), md_name.lower())) if md_name else None
         db.add(
             ItemFitment(
                 item_id=item.id,

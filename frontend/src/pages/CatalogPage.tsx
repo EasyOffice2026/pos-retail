@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Car, Layers, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
+import { Car, FileUp, Layers, MapPin, Plus, Search, Settings2, Sparkles, X } from 'lucide-react';
 import { api, formatKwd, kwdToFils } from '../lib/api';
 import { t, tr, trItemType, trUnit } from '../lib/i18n';
 import { BodyType, CatalogItem, Category, ItemFitment, Lang, TaxonomyData } from '../types';
@@ -13,6 +13,8 @@ import {
 } from '../lib/sparePartType';
 import { ModelBodyTypeList } from '../components/ModelBodyTypeList';
 import { ExportCsvButton } from '../components/ExportCsvButton';
+import { PartsImportPanel } from '../components/PartsImportPanel';
+import { MovePartsZonePanel } from '../components/MovePartsZonePanel';
 import { BODY_TYPES } from '../components/carExplorer/bodyType';
 import {
   EMPTY_FITMENT_FILTER,
@@ -41,6 +43,8 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
   const [tab, setTab] = useState<'all' | 'part' | 'service'>('all');
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const [showMoveZone, setShowMoveZone] = useState(false);
   const [editing, setEditing] = useState<CatalogItem | null>(null);
 
   // Item form state
@@ -287,6 +291,30 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
             // the server builds the file and still leaves out costs for a cashier
             body={() => ({ ids: shown.map((i) => i.id) })}
           />
+          {/* Setup tools: the same roles that may add parts (admin, manager, storekeeper) */}
+          {canSeeCosts && (
+            <>
+              <button
+                type="button"
+                data-open-import
+                onClick={() => setShowImport(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+              >
+                <FileUp className="w-4 h-4 text-emerald-600" />
+                {t(lang, 'Import from Excel (CSV)', 'استيراد من Excel (CSV)')}
+              </button>
+              <button
+                type="button"
+                data-open-move-zone
+                disabled={!taxonomy}
+                onClick={() => setShowMoveZone(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition disabled:opacity-40"
+              >
+                <MapPin className="w-4 h-4 text-blue-600" />
+                {t(lang, 'Move parts to a car area', 'نقل القطع إلى جزء من السيارة')}
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setShowSpareBoard((v) => !v)}
@@ -853,6 +881,17 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
       )}
 
       {/* Manage Automotive Taxonomy Modal */}
+      {showImport && <PartsImportPanel lang={lang} onClose={() => setShowImport(false)} onImported={() => load().catch(() => {})} />}
+      {showMoveZone && taxonomy && (
+        <MovePartsZonePanel
+          lang={lang}
+          taxonomy={taxonomy}
+          items={items}
+          onClose={() => setShowMoveZone(false)}
+          onMoved={() => load().catch(() => {})}
+        />
+      )}
+
       {showTaxModal && taxonomy && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto my-auto p-6 space-y-4 text-xs">

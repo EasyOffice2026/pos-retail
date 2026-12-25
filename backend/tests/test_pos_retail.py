@@ -832,3 +832,93 @@ def test_catalog_export_of_the_parts_on_screen_keeps_the_cost_rule(client):
     assert "Cost (KWD)" in rows[0] and len(rows) == 3
     assert client.post("/api/export/parts.csv", json={"ids": picked}).status_code == 401
 
+
+def test_import_parts_from_csv_is_checked_first_and_only_adds_new_parts(client):
+    admin = _auth_header(client)
+    store = _auth_header(client, "storekeeper", "store123")
+    cashier = _auth_header(client, "cashier", "cashier123")
+
+    tpl = _read_csv(client.get("/api/setup/parts-template.csv?lang=ar", headers=store))
+    assert tpl[0][:3] == ["رمز الصنف", "الاسم (إنجليزي)", "الاسم (عربي)"] and len(tpl) == 2
+    assert client.get("/api/setup/parts-template.csv", headers=cashier).status_code == 403
+
+    before = client.get("/api/catalog/items", headers=admin).json()
+    oil = next(i for i in before if i["sku"] == "FLT-OIL-TOY")
+    header = "SKU,Name (English),Name (Arabic),Cost (KWD),Price (KWD),Make,Model,Year from,Year to,Unit\r\n"
+    good = "NEW-PAD-01,Front pads,فحمات أمامية,6.500,12.000,Toyota,Camry,2018,2024,set\r\n"
+    exists = "FLT-OIL-TOY,Changed name,اسم آخر,1,1,,,,,\r\n"
+    bad = (
+        "NEW-PAD-01,Same SKU again,,1,1,,,,,\r\n"
+        "NEW-X-02,Bad price,,1,\"2,5\",,,,,\r\n"
+        "NEW-X-03,Unknown make,,1,1,NoSuchMake,,,,\r\n"
+        "NEW-X-04,Years swapped,,1,1,Toyota,,2024,2018,\r\n"
+    )
+
+    def run(text: str, commit: bool = False, headers=admin, lang: str = "en"):
+        return client.post(f"/api/setup/import-parts?commit={str(commit).lower()}&lang={lang}", headers=headers, json={"csv_text": text})
+
+    r = run(header + good + exists + bad)
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["counts"] == {"new": 1, "exists": 1, "error": 4} and rep["imported"] == 0
+    errs = {x["sku"] + str(x["row"]): " ".join(x["errors"]) for x in rep["rows"] if x["status"] == "error"}
+    assert "row 2" in errs["NEW-PAD-014"] and "dot" in errs["NEW-X-025"]
+    assert "NoSuchMake" in errs["NEW-X-036"] and "after" in errs["NEW-X-047"]
+    # A file with errors adds nothing, and checking alone adds nothing
+    assert run(header + good + exists + bad, commit=True).status_code == 400
+    assert run(header + good, commit=True, headers=cashier).status_code == 403
+    assert client.post("/api/setup/import-parts", json={"csv_text": header + good}).status_code == 401
+    assert len(client.get("/api/catalog/items", headers=admin).json()) == len(before)
+
+    rep = run(header + good + exists, commit=True, headers=store).json()
+    assert rep["imported"] == 1 and rep["counts"] == {"new": 1, "exists": 1, "error": 0}
+    after = client.get("/api/catalog/items", headers=admin).json()
+    assert len(after) == len(before) + 1
+    new = next(i for i in after if i["sku"] == "NEW-PAD-01")
+    assert (new["cost_fils"], new["price_fils"], new["unit"], new["name_ar"]) == (6500, 12000, "set", "فحمات أمامية")
+    fit = new["fitments"][0]
+    assert (fit["make_name_en"], fit["model_name_en"], fit["year_from"], fit["year_to"]) == ("Toyota", "Camry", 2018, 2024)
+    # The existing part was not touched
+    oil_after = next(i for i in after if i["sku"] == "FLT-OIL-TOY")
+    assert (oil_after["name_en"], oil_after["price_fils"]) == (oil["name_en"], oil["price_fils"])
+    # The same file again adds nothing
+    assert run(header + good + exists, commit=True).json()["imported"] == 0
+
+    # Arabic headers, ";" as Excel saves it with a European list separator, BOM, and our export's '= mark
+    ar_file = "\ufeffرمز الصنف;الاسم (عربي);الدرجة;الوحدة;السعر (د.ك)\r\n'=AR-01;شمعات احتراق;مستعمل;طقم;3.250\r\n"
+    rep = run(ar_file, commit=True, lang="ar").json()
+    assert rep["imported"] == 1, rep
+    ar = next(i for i in client.get("/api/catalog/items", headers=admin).json() if i["sku"] == "=AR-01")
+    assert (ar["name_ar"], ar["name_en"], ar["part_grade"], ar["unit"], ar["price_fils"]) == ("شمعات احتراق", "شمعات احتراق", "used", "set", 3250)
+    rep = run("رمز الصنف;الاسم (عربي);السعر (د.ك)\r\nAR-02;قطعة;abc\r\n", lang="ar").json()
+    assert rep["counts"]["error"] == 1 and "ليس رقماً" in rep["rows"][0]["errors"][0]
+
+
+def test_move_many_parts_to_one_car_area_and_never_services(client):
+    admin = _auth_header(client)
+    cashier = _auth_header(client, "cashier", "cashier123")
+    tax = client.get("/api/catalog/taxonomy", headers=admin).json()
+    bumper = next(s for s in tax["part_subsystems"] if s["code"] == "frt_bumper")
+    items = client.get("/api/catalog/items", headers=admin).json()
+    parts = [i for i in items if i["item_type"] == "part" and i["part_subsystem_id"] != bumper["id"]][:2]
+    service = next(i for i in items if i["item_type"] == "service")
+    ids = [p["id"] for p in parts] + [service["id"], 999999]
+
+    url = "/api/setup/move-parts-zone"
+    assert client.post(url, headers=cashier, json={"item_ids": ids, "part_subsystem_id": bumper["id"]}).status_code == 403
+    assert client.post(url, headers=admin, json={"item_ids": ids, "part_subsystem_id": 999999}).status_code == 404
+    r = client.post(url, headers=admin, json={"item_ids": ids, "part_subsystem_id": bumper["id"]})
+    assert r.json() == {"moved": 2, "skipped_services": 1, "not_found": 1}
+
+    by_id = {i["id"]: i for i in client.get("/api/catalog/items", headers=admin).json()}
+    for p in parts:
+        assert by_id[p["id"]]["part_subsystem_id"] == bumper["id"]
+        assert by_id[p["id"]]["part_system_id"] == bumper["part_system_id"]
+    assert by_id[service["id"]]["part_subsystem_id"] == service["part_subsystem_id"]
+
+    r = client.post(url, headers=admin, json={"item_ids": [parts[0]["id"]], "part_subsystem_id": None})
+    assert r.json()["moved"] == 1
+    assert client.get("/api/catalog/items", headers=admin).json() and next(
+        i for i in client.get("/api/catalog/items", headers=admin).json() if i["id"] == parts[0]["id"]
+    )["part_subsystem_id"] is None
+

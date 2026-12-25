@@ -19,6 +19,7 @@ from app.routers import (
     pos_routes,
     purchasing_routes,
     report_routes,
+    setup_routes,
 )
 from app.seed import bootstrap_admin_from_env, seed_automotive_taxonomy, seed_demo_data
 
@@ -85,6 +86,7 @@ app.include_router(purchasing_routes.router)
 app.include_router(inventory_routes.router)
 app.include_router(report_routes.router)
 app.include_router(export_routes.router)
+app.include_router(setup_routes.router)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static_frontend"
 if STATIC_DIR.is_dir():

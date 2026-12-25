@@ -1,0 +1,34 @@
+# DEMO SYSTEM ONLY, for sales demos and the sales video. Sample data, demo login buttons on.
+#
+# NEVER deploy this file to the client's app (nexera-pos-retail):
+#   right:  fly deploy -c fly.demo.toml
+#   WRONG:  fly deploy -c fly.demo.toml -a nexera-pos-retail   <- would show demo logins on the client's system
+#
+# App name: TO DECIDE WITH JAVED. It must be a new, separate app.
+app = "nexera-pos-demo"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATA_DIR = "/data"
+  DEMO_SEED = "1"
+  DEMO_MODE = "1"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody uses it and wakes on the first visit (a few seconds), to keep the cost low
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[mounts]]
+  source = "pos_demo_data"
+  destination = "/data"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

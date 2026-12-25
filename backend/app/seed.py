@@ -104,16 +104,17 @@ def seed_demo_data(db: Session) -> None:
     c_oil, c_flt, c_brk, c_bat, c_srv, c_ac = cats
 
     parts_data = [
-        ("OIL-5W30-4L", "629100000101", "Mobil 1 Synthetic Oil 5W-30 (4L)", "زيت موبيل 1 تخليقي 5W-30 (4 لتر)", c_oil.id, "Mobil 1", "5W-30 4L", "pcs", 7500, 11500, 10, 35, 18),
-        ("OIL-5W40-4L", "629100000102", "Castrol Edge 5W-40 (4L)", "زيت كاسترول إيدج 5W-40 (4 لتر)", c_oil.id, "Castrol", "5W-40 4L", "pcs", 8200, 12500, 8, 24, 12),
-        ("FLD-COOL-4L", "629100000103", "Toyota Super Long Life Coolant (4L)", "ماء راديتر تويوتا أصلي (4 لتر)", c_oil.id, "Toyota", "Pink 4L", "pcs", 4500, 7500, 6, 20, 10),
-        ("FLT-OIL-TOY", "629100000201", "Oil Filter - Toyota / Lexus", "فلتر زيت تويوتا / لكزس", c_flt.id, "Toyota Genuine", "90915-YZZD2", "pcs", 1400, 2750, 15, 60, 30),
-        ("FLT-AIR-TOY", "629100000202", "Air Filter - Camry / Land Cruiser", "فلتر هواء كامري / لاندكروزر", c_flt.id, "Denso", "Standard", "pcs", 3200, 5500, 8, 22, 14),
-        ("FLT-AC-UNI", "629100000203", "Cabin AC Filter - Carbon", "فلتر مكيف كربوني", c_flt.id, "Bosch", "Carbon", "pcs", 2500, 4500, 10, 18, 9),
-        ("BRK-PAD-FRT", "629100000301", "Front Brake Pads Set (Ceramic)", "سفايف فرامل أمامية سيراميك", c_brk.id, "Akebono", "Front Set", "set", 11000, 18500, 5, 14, 6),
-        ("BRK-PAD-RER", "629100000302", "Rear Brake Pads Set", "سفايف فرامل خلفية", c_brk.id, "Akebono", "Rear Set", "set", 9000, 15000, 5, 11, 5),
-        ("BAT-70AH", "629100000401", "ACDelco Battery 70Ah", "بطارية إيه سي ديلكو 70 أمبير", c_bat.id, "ACDelco", "70Ah MF", "pcs", 18500, 28000, 4, 9, 4),
-        ("SPK-IRID-4", "629100000402", "NGK Iridium Spark Plugs (Set of 4)", "بواجي NGK إيريديوم (طقم 4)", c_bat.id, "NGK", "Iridium", "set", 8000, 13500, 6, 4, 3),  # intentionally low stock at b1
+        # Neutral sample names (no real product or company names), so demos and videos can be shown publicly
+        ("OIL-5W30-4L", "629100000101", "Full Synthetic Oil 5W-30 (4L)", "زيت تخليقي بالكامل 5W-30 (4 لتر)", c_oil.id, "Premium", "5W-30 4L", "pcs", 7500, 11500, 10, 35, 18),
+        ("OIL-5W40-4L", "629100000102", "Semi-Synthetic Oil 5W-40 (4L)", "زيت نصف تخليقي 5W-40 (4 لتر)", c_oil.id, "Standard", "5W-40 4L", "pcs", 8200, 12500, 8, 24, 12),
+        ("FLD-COOL-4L", "629100000103", "Long Life Coolant, Pink (4L)", "ماء راديتر طويل الأمد وردي (4 لتر)", c_oil.id, "OEM Spec", "Pink 4L", "pcs", 4500, 7500, 6, 20, 10),
+        ("FLT-OIL-TOY", "629100000201", "Oil Filter - Toyota / Lexus", "فلتر زيت تويوتا / لكزس", c_flt.id, "OEM Spec", "90915-YZZD2", "pcs", 1400, 2750, 15, 60, 30),
+        ("FLT-AIR-TOY", "629100000202", "Air Filter - Camry / Land Cruiser", "فلتر هواء كامري / لاندكروزر", c_flt.id, "Standard", "Standard", "pcs", 3200, 5500, 8, 22, 14),
+        ("FLT-AC-UNI", "629100000203", "Cabin AC Filter - Carbon", "فلتر مكيف كربوني", c_flt.id, "Premium", "Carbon", "pcs", 2500, 4500, 10, 18, 9),
+        ("BRK-PAD-FRT", "629100000301", "Front Brake Pads Set (Ceramic)", "سفايف فرامل أمامية سيراميك", c_brk.id, "Premium", "Front Set", "set", 11000, 18500, 5, 14, 6),
+        ("BRK-PAD-RER", "629100000302", "Rear Brake Pads Set", "سفايف فرامل خلفية", c_brk.id, "Premium", "Rear Set", "set", 9000, 15000, 5, 11, 5),
+        ("BAT-70AH", "629100000401", "Car Battery 70Ah (Maintenance Free)", "بطارية سيارة 70 أمبير بدون صيانة", c_bat.id, "Standard", "70Ah MF", "pcs", 18500, 28000, 4, 9, 4),
+        ("SPK-IRID-4", "629100000402", "Iridium Spark Plugs (Set of 4)", "بواجي إيريديوم (طقم 4)", c_bat.id, "Premium", "Iridium", "set", 8000, 13500, 6, 4, 3),  # intentionally low stock at b1
     ]
 
     part_map: dict[str, Item] = {}
@@ -237,18 +238,18 @@ def seed_demo_data(db: Session) -> None:
 
     # Suppliers
     sup1 = Supplier(
-        name="Al-Sayer Auto Parts Wholesale",
+        name="Sample Parts Wholesale (demo)",
         phone="+965 2483 5500",
-        email="orders@alsayer-parts.kw",
+        email="orders@parts-wholesale.example",
         address="Shuwaikh Auto Zone",
-        notes="Toyota/Lexus genuine & oils",
+        notes="Genuine-spec parts & oils",
     )
     sup2 = Supplier(
-        name="Gulf Auto Supply Co.",
+        name="Sample Auto Supply (demo)",
         phone="+965 2475 8800",
-        email="sales@gulfautosupply.kw",
+        email="sales@auto-supply.example",
         address="Al-Rai Block 2",
-        notes="Batteries, brakes, NGK & Bosch",
+        notes="Batteries, brakes, spark plugs & filters",
     )
     db.add_all([sup1, sup2])
 
@@ -617,15 +618,15 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         )
 
     existing_meta = {
-        "OIL-5W30-4L": ("fluids", "M1-5W30-4L", "universal", "A-01-1", True, []),
-        "OIL-5W40-4L": ("fluids", "CE-5W40-4L", "universal", "A-01-2", True, []),
+        "OIL-5W30-4L": ("fluids", "SYN-5W30-4L", "universal", "A-01-1", True, []),
+        "OIL-5W40-4L": ("fluids", "SEMI-5W40-4L", "universal", "A-01-2", True, []),
         "FLD-COOL-4L": ("fluids", "08889-80072", "oem", "A-01-3", False, [("Toyota", None, 2015, 2026), ("Lexus", None, 2015, 2026)]),
         "FLT-OIL-TOY": ("engine", "90915-YZZD2", "oem", "A-02-1", False, [("Toyota", "Camry", 2018, 2026), ("Toyota", "Land Cruiser", 2016, 2026), ("Lexus", "ES350", 2019, 2026)]),
         "FLT-AIR-TOY": ("engine", "17801-25020", "oem", "A-02-2", False, [("Toyota", "Camry", 2018, 2025), ("Toyota", "Land Cruiser", 2020, 2026)]),
         "FLT-AC-UNI": ("electrical", "87139-YZZ20", "aftermarket", "A-02-4", True, []),
         "BRK-PAD-FRT": ("brakes", "04465-33480", "oem", "B-01-1", False, [("Toyota", "Camry", 2018, 2026), ("Lexus", "ES350", 2019, 2026)]),
         "BRK-PAD-RER": ("brakes", "04466-60160", "aftermarket", "B-01-2", False, [("Toyota", "Land Cruiser", 2018, 2026), ("Nissan", "Patrol", 2019, 2026)]),
-        "BAT-70AH": ("electrical", "ACD-70AH-MF", "universal", "C-01-1", True, []),
+        "BAT-70AH": ("electrical", "BAT-70AH-MF", "universal", "C-01-1", True, []),
         "SPK-IRID-4": ("engine", "90919-01275", "oem", "A-03-1", False, [("Toyota", "Camry", 2018, 2026), ("Honda", "Accord", 2018, 2025), ("Nissan", "Altima", 2019, 2025)]),
     }
     for sku, (sys_code, oem, grade, bin_loc, is_uni, fits) in existing_meta.items():
@@ -661,92 +662,92 @@ def seed_automotive_taxonomy(db: Session, backfill_demo_parts: bool = False) -> 
         (
             "CHS-ARM-GMC", "629100000501",
             "Front Lower Control Arm - Yukon / Tahoe", "مقص سفلي أمامي - يوكن / تاهو",
-            "chassis", "84628487", "oem", "D-01-2", "ACDelco GM", "Front Left/Right", "pcs", 32000, 48000, 3, 6, 3,
+            "chassis", "84628487", "oem", "D-01-2", "OEM Spec", "Front Left/Right", "pcs", 32000, 48000, 3, 6, 3,
             [("GMC", "Yukon", 2021, 2026), ("Chevrolet", "Tahoe", 2021, 2026), ("GMC", "Sierra", 2020, 2026)],
         ),
         (
             "GER-KIT-MBZ", "629100000502",
             "9G-Tronic Transmission Filter & Pan Kit", "طقم فلتر وكارتير قير 9G-Tronic مرسيدس",
-            "gear", "A7252703707", "oem", "E-02-1", "Mercedes Genuine", "9-Speed Auto", "set", 42000, 64000, 2, 5, 2,
+            "gear", "A7252703707", "oem", "E-02-1", "OEM Spec", "9-Speed Auto", "set", 42000, 64000, 2, 5, 2,
             [("Mercedes-Benz", "C-Class", 2020, 2026), ("Mercedes-Benz", "E-Class", 2020, 2026), ("Mercedes-Benz", "G-Class", 2021, 2026)],
         ),
         (
             "EXT-GRL-GLY", "629100000503",
             "Front Bumper Grille - Geely Coolray", "شبك صدام أمامي - جيلي كولراي",
-            "exterior", "6010018200", "oem", "F-03-4", "Geely Genuine", "Gloss Black", "pcs", 19000, 29500, 2, 4, 2,
+            "exterior", "6010018200", "oem", "F-03-4", "OEM Spec", "Gloss Black", "pcs", 19000, 29500, 2, 4, 2,
             [("Geely", "Coolray", 2022, 2026)],
         ),
         (
             "ELC-CMP-HYN", "629100000504",
             "AC Compressor Assembly - Sonata / K5", "كمبروسر مكيف - سوناتا / كيا K5",
-            "electrical", "97701-L1100", "oem", "C-04-2", "Doowon OEM", "R134a / R1234yf", "pcs", 68000, 95000, 2, 4, 2,
+            "electrical", "97701-L1100", "oem", "C-04-2", "OEM Spec", "R134a / R1234yf", "pcs", 68000, 95000, 2, 4, 2,
             [("Hyundai", "Sonata", 2020, 2026), ("Kia", "K5", 2021, 2026)],
         ),
         (
             "INT-SWC-FRD", "629100000505",
             "Master Power Window Switch - F-150 / Expedition", "مفتاح زجاج رئيسي - فورد F-150 / إكسبيديشن",
-            "interior", "ML3Z-14529-AA", "oem", "G-01-3", "Motorcraft", "Driver Door", "pcs", 12500, 21000, 3, 7, 3,
+            "interior", "ML3Z-14529-AA", "oem", "G-01-3", "OEM Spec", "Driver Door", "pcs", 12500, 21000, 3, 7, 3,
             [("Ford", "F-150", 2021, 2026), ("Ford", "Expedition", 2022, 2026)],
         ),
         (
             "EXT-HDL-TLC", "629100000506",
             "LED Headlight Assembly (RH) - Land Cruiser 300", "شمعة أمامية LED يمين - لاندكروزر 300",
-            "exterior", "81145-60P90", "oem", "F-01-1", "Koito Toyota", "Right Side LED", "pcs", 115000, 155000, 2, 3, 1,
+            "exterior", "81145-60P90", "oem", "F-01-1", "OEM Spec", "Right Side LED", "pcs", 115000, 155000, 2, 3, 1,
             [("Toyota", "Land Cruiser", 2022, 2026)],
         ),
         # Demo parts for the finer front / side / rear body zones
         (
             "EXT-BMP-CAM", "629100000507",
             "Front Bumper Cover - Camry", "صدام أمامي - كامري",
-            "exterior", "52119-06989", "oem", "F-02-1", "Toyota Genuine", "Primer", "pcs", 38000, 55000, 2, 3, 1,
+            "exterior", "52119-06989", "oem", "F-02-1", "OEM Spec", "Primer", "pcs", 38000, 55000, 2, 3, 1,
             [("Toyota", "Camry", 2021, 2024)],
         ),
         (
             "EXT-MIR-CAM-L", "629100000508",
             "Side Mirror Assembly LH - Camry", "مراية جانبية يسار - كامري",
-            "exterior", "87940-06J40", "oem", "F-04-2", "Toyota Genuine", "Heated + Signal", "pcs", 42000, 62000, 2, 1, 2,
+            "exterior", "87940-06J40", "oem", "F-04-2", "OEM Spec", "Heated + Signal", "pcs", 42000, 62000, 2, 1, 2,
             [("Toyota", "Camry", 2018, 2024)],
         ),
         (
             "EXT-TL-LC-R", "629100000509",
             "Tail Light Assembly RH - Land Cruiser 300", "أسطب خلفي يمين - لاندكروزر 300",
-            "exterior", "81551-60K80", "oem", "F-05-1", "Koito Toyota", "LED", "pcs", 64000, 89000, 2, 4, 2,
+            "exterior", "81551-60K80", "oem", "F-05-1", "OEM Spec", "LED", "pcs", 64000, 89000, 2, 4, 2,
             [("Toyota", "Land Cruiser", 2022, 2026)],
         ),
         (
             "EXT-DR-PTL-FL", "629100000510",
             "Front Door Shell LH - Patrol Y62", "هيكل باب أمامي يسار - باترول",
-            "exterior", "H010A-1LBMA", "oem", "H-01-1", "Nissan Genuine", "Primer", "pcs", 120000, 165000, 1, 2, 1,
+            "exterior", "H010A-1LBMA", "oem", "H-01-1", "OEM Spec", "Primer", "pcs", 120000, 165000, 1, 2, 1,
             [("Nissan", "Patrol", 2019, 2026)],
         ),
         (
             "RAD-NIS-PTL", "629100000511",
             "Aluminum Radiator Assembly - Patrol Y62", "راديتر ألمنيوم كامل - نيسان باترول",
-            "engine", "21460-1LB0A", "oem", "C-02-1", "Nissan Genuine", "V8 Heavy Duty", "pcs", 58000, 82000, 2, 6, 3,
+            "engine", "21460-1LB0A", "oem", "C-02-1", "OEM Spec", "V8 Heavy Duty", "pcs", 58000, 82000, 2, 6, 3,
             [("Nissan", "Patrol", 2018, 2026)],
         ),
         (
             "FLT-OIL-MIT", "629100000512",
             "Oil Filter - Pajero / L200", "فلتر زيت - ميتسوبيشي باجيرو / L200",
-            "fluids", "MD352626", "oem", "A-02-4", "Mitsubishi Genuine", "Spin-On", "pcs", 1600, 3000, 10, 32, 16,
+            "fluids", "MD352626", "oem", "A-02-4", "OEM Spec", "Spin-On", "pcs", 1600, 3000, 10, 32, 16,
             [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
         ),
         (
             "FLT-AIR-MIT", "629100000513",
             "Engine Air Filter - Pajero / L200", "فلتر هواء محرك - ميتسوبيشي باجيرو / L200",
-            "engine", "1500A098", "oem", "A-03-2", "Mitsubishi Genuine", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
+            "engine", "1500A098", "oem", "A-03-2", "OEM Spec", "Panel Filter", "pcs", 3800, 6500, 6, 15, 8,
             [("Mitsubishi", "Pajero", 2016, 2026), ("Mitsubishi", "L200", 2018, 2026)],
         ),
         (
             "FLT-AC-NIS", "629100000514",
             "Cabin A/C Filter - Patrol / Altima", "فلتر مكيف كابينة - نيسان باترول / ألتيما",
-            "electrical", "27277-1LA0A", "oem", "A-04-3", "Nissan Genuine", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
+            "electrical", "27277-1LA0A", "oem", "A-04-3", "OEM Spec", "Active Carbon", "pcs", 2900, 5000, 8, 19, 10,
             [("Nissan", "Patrol", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
         ),
         (
             "BRK-SHOE-NIS", "629100000515",
             "Rear Brake Shoes Set - Sunny / Altima", "أقمشة فرامل خلفية (شوز) - نيسان صني / ألتيما",
-            "brakes", "44060-1HJ0A", "oem", "B-02-2", "Nissan Genuine", "Rear Drum Set", "set", 7200, 12500, 5, 12, 6,
+            "brakes", "44060-1HJ0A", "oem", "B-02-2", "OEM Spec", "Rear Drum Set", "set", 7200, 12500, 5, 12, 6,
             [("Nissan", "Sunny", 2018, 2026), ("Nissan", "Altima", 2019, 2026)],
         ),
     ]

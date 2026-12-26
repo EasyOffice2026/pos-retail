@@ -10,6 +10,7 @@ import {
   formatFitmentBadge,
 } from '../components/FitmentFilterBar';
 import { ExportCsvButton, fitmentParams } from '../components/ExportCsvButton';
+import { StockImportPanel } from '../components/StockImportPanel';
 
 interface StockRow {
   item_id: number;
@@ -343,6 +344,9 @@ export function InventoryPage({ lang, branchId, branches, canSeeCosts }: Props) 
       )}
 
       {tab === 'count' && (
+        <div className="space-y-3 text-xs">
+        {/* Same roles as the stock count API: admin, manager, storekeeper */}
+        {canSeeCosts && <StockImportPanel lang={lang} branchId={branchId} branches={branches} onPosted={() => load()} />}
         <form onSubmit={submitCount} className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-2xs p-6 space-y-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-sm text-slate-900"><ClipboardCheck className="w-4 h-4" /> {t(lang, 'Physical Stock Count & Reconciliation', 'الجرد الفعلي وتسوية المخزون')}</div>
           <div className="divide-y max-h-80 overflow-y-auto">
@@ -368,6 +372,7 @@ export function InventoryPage({ lang, branchId, branches, canSeeCosts }: Props) 
             {branchId ? t(lang, 'Post Stock Count', 'ترحيل الجرد') : t(lang, 'Select a Branch First', 'اختر فرعاً أولاً')}
           </button>
         </form>
+        </div>
       )}
 
       {tab === 'transfer' && (

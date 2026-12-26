@@ -28,7 +28,7 @@ interface Props {
 }
 
 /** Excel can save a CSV as UTF-8 or in the Windows Arabic code page; read both. */
-async function readCsvFile(file: File): Promise<{ text: string; legacy: boolean }> {
+export async function readCsvFile(file: File): Promise<{ text: string; legacy: boolean }> {
   const buf = await file.arrayBuffer();
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), legacy: false };
@@ -132,8 +132,8 @@ export function PartsImportPanel({ lang, onClose, onImported }: Props) {
         <p className="text-slate-500">
           {t(
             lang,
-            'Only new parts are added. A row whose SKU already exists is skipped; existing parts are never changed. Opening stock is entered afterwards with a stock count.',
-            'تتم إضافة القطع الجديدة فقط. الصف الذي يوجد رمزه مسبقاً يتم تجاهله، ولا تتغير القطع الموجودة. المخزون الافتتاحي يُدخل بعد ذلك بالجرد.'
+            'Only new parts are added. A row whose SKU already exists is skipped; existing parts are never changed. Opening stock is entered afterwards under Inventory > Stock Count > Count from Excel (CSV).',
+            'تتم إضافة القطع الجديدة فقط. الصف الذي يوجد رمزه مسبقاً يتم تجاهله، ولا تتغير القطع الموجودة. المخزون الافتتاحي يُدخل بعد ذلك من المخزون > جرد المخزون > الجرد من ملف Excel (CSV).'
           )}
         </p>
 

@@ -922,3 +922,74 @@ def test_move_many_parts_to_one_car_area_and_never_services(client):
         i for i in client.get("/api/catalog/items", headers=admin).json() if i["id"] == parts[0]["id"]
     )["part_subsystem_id"] is None
 
+
+def test_opening_stock_from_a_count_file_sets_quantities_once_and_checks_every_row_first(client):
+    admin = _auth_header(client)
+    store = _auth_header(client, "storekeeper", "store123")
+    cashier = _auth_header(client, "cashier", "cashier123")
+    branches = client.get("/api/branches", headers=admin).json()
+    bid = branches[0]["id"]
+
+    def qty(sku: str, branch_id: int = bid) -> float:
+        rows = client.get(f"/api/inventory/stock?branch_id={branch_id}", headers=admin).json()
+        return next(r["qty"] for r in rows if r["sku"] == sku)
+
+    # The count sheet lists every part with the quantity in the system now, and an empty counted column
+    sheet = _read_csv(client.get(f"/api/setup/stock-sheet.csv?branch_id={bid}&lang=ar", headers=store))
+    assert sheet[0] == ["رمز الصنف", "الاسم", "موقع الرف", "الوحدة", "الكمية في النظام الآن", "الكمية المعدودة"]
+    by_sku = {r[0]: r for r in sheet[1:]}
+    oil_before, pads_before, plugs_before = qty("FLT-OIL-TOY"), qty("BRK-PAD-FRT"), qty("SPK-IRID-4")
+    assert float(by_sku["FLT-OIL-TOY"][4]) == oil_before and by_sku["FLT-OIL-TOY"][5] == ""
+    assert "SRV-BRK-LAB" not in by_sku  # services have no stock
+    assert client.get(f"/api/setup/stock-sheet.csv?branch_id={bid}", headers=cashier).status_code == 403
+    assert client.get("/api/setup/stock-sheet.csv?branch_id=99999", headers=admin).status_code == 404
+
+    def run(text: str, commit: bool = False, headers=admin, lang: str = "en", branch_id: int = bid):
+        return client.post(
+            f"/api/setup/import-stock?commit={str(commit).lower()}&lang={lang}",
+            headers=headers,
+            json={"csv_text": text, "branch_id": branch_id},
+        )
+
+    header = "SKU,Name,Counted quantity\r\n"
+    good = f"FLT-OIL-TOY,x,{oil_before + 5:g}\r\nBRK-PAD-FRT,x,{pads_before:g}\r\nSPK-IRID-4,x,\r\n"
+    bad = (
+        "FLT-OIL-TOY,again,3\r\n"
+        "NO-SUCH-SKU,x,1\r\n"
+        "SRV-BRK-LAB,x,1\r\n"
+        "BRK-PAD-RER,x,\"2,5\"\r\n"
+        "OIL-5W30-4L,x,-1\r\n"
+    )
+    rep = run(header + good + bad).json()
+    assert rep["counts"] == {"change": 1, "same": 1, "skip": 1, "error": 5}, rep
+    errs = {x["sku"] + str(x["row"]): " ".join(x["errors"]) for x in rep["rows"] if x["status"] == "error"}
+    assert "row 2" in errs["FLT-OIL-TOY5"] and "Add the part first" in errs["NO-SUCH-SKU6"]
+    assert "service" in errs["SRV-BRK-LAB7"] and "dot" in errs["BRK-PAD-RER8"] and "below 0" in errs["OIL-5W30-4L9"]
+    # Checking changes nothing; a file with errors changes nothing; only stock roles may post
+    assert run(header + good + bad, commit=True).status_code == 400
+    assert run(header + good, commit=True, headers=cashier).status_code == 403
+    assert client.post("/api/setup/import-stock", json={"csv_text": header + good, "branch_id": bid}).status_code == 401
+    assert run(header + good, branch_id=99999).status_code == 404
+    assert run(header + "FLT-OIL-TOY,x,\r\n", commit=True).status_code == 400  # nothing counted
+    assert qty("FLT-OIL-TOY") == oil_before
+
+    rep = run(header + good, commit=True, headers=store).json()
+    assert rep["adjusted"] == 1 and rep["count_no"].startswith("CNT-")
+    assert (qty("FLT-OIL-TOY"), qty("BRK-PAD-FRT"), qty("SPK-IRID-4")) == (oil_before + 5, pads_before, plugs_before)
+    other = branches[1]["id"]
+    moves = client.get(f"/api/inventory/movements?branch_id={bid}", headers=admin).json()
+    assert any(m["sku"] == "FLT-OIL-TOY" and m["movement_type"] == "count_variance" and m["qty_delta"] == 5 for m in moves)
+
+    # The same file again: everything is already right, nothing changes (no double stock)
+    rep = run(header + good, commit=True).json()
+    assert rep["counts"]["change"] == 0 and rep["adjusted"] == 0
+    assert qty("FLT-OIL-TOY") == oil_before + 5
+
+    # Arabic headers with ";" from Excel; only the chosen branch changes
+    other_before = qty("FLT-OIL-TOY", other)
+    rep = run("رمز الصنف;الكمية المعدودة\r\nFLT-OIL-TOY;2.5\r\n", commit=True, lang="ar").json()
+    assert rep["adjusted"] == 1 and qty("FLT-OIL-TOY") == 2.5 and qty("FLT-OIL-TOY", other) == other_before
+    r = run("رمز الصنف;الكمية\r\nFLT-OIL-TOY;abc\r\n", lang="ar").json()
+    assert r["counts"]["error"] == 1 and "ليست رقماً" in r["rows"][0]["errors"][0]
+    assert run("SKU,Name\r\nFLT-OIL-TOY,x\r\n").status_code == 400  # no quantity column
+

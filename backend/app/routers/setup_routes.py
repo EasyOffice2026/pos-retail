@@ -1,8 +1,10 @@
-"""Setup tools: import parts from Excel (CSV) and move many parts to a car area at once.
+"""Setup tools: import parts from Excel (CSV), move many parts to a car area at once, and post
+opening stock (or any stock count) from Excel (CSV).
 
-Both only add or link data. The import never changes or deletes an existing part: a row whose SKU
+The parts import and the move only add or link data. The import never changes or deletes an existing part: a row whose SKU
 already exists is reported and skipped. Only admin, manager and storekeeper may use them (the same
-roles that may add a part on the Parts & Services screen).
+roles that may add a part on the Parts & Services screen). The stock import is a normal stock count:
+it sets the counted quantity per part in one branch and records the differences as stock movements.
 """
 
 import csv
@@ -15,8 +17,21 @@ from sqlalchemy.orm import Session
 
 from app.auth import require_roles
 from app.database import get_db
-from app.models import Item, ItemFitment, PartSubsystem, User, VehicleMake, VehicleModel
+from app.models import (
+    Branch,
+    BranchStock,
+    Item,
+    ItemFitment,
+    PartSubsystem,
+    StockCount,
+    StockCountLine,
+    User,
+    VehicleMake,
+    VehicleModel,
+)
 from app.routers.export_routes import csv_response
+from app.routers.inventory_routes import _next_no
+from app.stock_service import adjust_stock, get_or_create_stock
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 
@@ -145,7 +160,10 @@ def _year(raw: str, lang: str, label_en: str, label_ar: str, errors: list[str]) 
     return y
 
 
-def _read_rows(csv_text: str, lang: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
+def _parse_csv(
+    csv_text: str, lang: str, header_map: dict[str, str]
+) -> tuple[list[str | None], list[str], list[tuple[int, dict[str, str]]]]:
+    """Read a CSV saved by Excel: column keys, unknown column names, and the non-empty rows."""
     text = csv_text.lstrip("\ufeff")
     first = text.split("\n", 1)[0]
     # Excel with a European list separator saves with ";"
@@ -155,17 +173,8 @@ def _read_rows(csv_text: str, lang: str) -> tuple[list[str], list[tuple[int, dic
         header = next(reader)
     except StopIteration:
         raise HTTPException(status_code=400, detail=_m(lang, "The file is empty", "الملف فارغ"))
-    keys: list[str | None] = [_HEADER_MAP.get(_norm(h)) for h in header]
+    keys: list[str | None] = [header_map.get(_norm(h)) for h in header]
     unknown = [h.strip() for h, k in zip(header, keys) if k is None and h.strip()]
-    if "sku" not in keys or "name_en" not in keys and "name_ar" not in keys:
-        raise HTTPException(
-            status_code=400,
-            detail=_m(
-                lang,
-                "The first row must hold the column names, with at least SKU and a name. Download the template.",
-                "الصف الأول يجب أن يحتوي أسماء الأعمدة، وعلى الأقل رمز الصنف والاسم. حمّل النموذج.",
-            ),
-        )
     rows: list[tuple[int, dict[str, str]]] = []
     for line_no, values in enumerate(reader, start=2):
         if not any(v.strip() for v in values):
@@ -177,6 +186,20 @@ def _read_rows(csv_text: str, lang: str) -> tuple[list[str], list[tuple[int, dic
                 status_code=400,
                 detail=_m(lang, f"At most {MAX_ROWS} parts per file. Split the file.", f"الحد الأقصى {MAX_ROWS} قطعة في الملف. قسّم الملف."),
             )
+    return keys, unknown, rows
+
+
+def _read_rows(csv_text: str, lang: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
+    keys, unknown, rows = _parse_csv(csv_text, lang, _HEADER_MAP)
+    if "sku" not in keys or "name_en" not in keys and "name_ar" not in keys:
+        raise HTTPException(
+            status_code=400,
+            detail=_m(
+                lang,
+                "The first row must hold the column names, with at least SKU and a name. Download the template.",
+                "الصف الأول يجب أن يحتوي أسماء الأعمدة، وعلى الأقل رمز الصنف والاسم. حمّل النموذج.",
+            ),
+        )
     return unknown, rows
 
 
@@ -396,3 +419,232 @@ def move_parts_zone(
         moved += 1
     db.commit()
     return {"moved": moved, "skipped_services": skipped, "not_found": len(ids) - len(items)}
+
+
+# ---------------------------------------------------------------------------------------------
+# Opening stock / stock count from Excel (CSV)
+# ---------------------------------------------------------------------------------------------
+
+STOCK_COLUMNS: list[tuple[str, str, str]] = [
+    ("sku", "SKU", "رمز الصنف"),
+    ("name", "Name", "الاسم"),
+    ("shelf", "Shelf", "موقع الرف"),
+    ("unit", "Unit", "الوحدة"),
+    ("system_qty", "In system now", "الكمية في النظام الآن"),
+    ("counted_qty", "Counted quantity", "الكمية المعدودة"),
+]
+_STOCK_HEADER_MAP: dict[str, str] = {}
+for _key, _en, _ar in STOCK_COLUMNS:
+    _STOCK_HEADER_MAP[_norm(_key)] = _key
+    _STOCK_HEADER_MAP[_norm(_en)] = _key
+    _STOCK_HEADER_MAP[_norm(_ar)] = _key
+for _alias in ("quantity", "qty", "counted", "count", "الكمية", "المعدود"):
+    _STOCK_HEADER_MAP[_norm(_alias)] = "counted_qty"
+_UNIT_AR = {"pcs": "قطعة", "set": "طقم", "ltr": "لتر"}
+
+
+def _qty_text(q: float) -> str:
+    return ("%.3f" % q).rstrip("0").rstrip(".")
+
+
+def _quantity(raw: str, lang: str, errors: list[str]) -> float | None:
+    s = raw.replace(" ", "")
+    if not s:
+        return None
+    if "," in s:
+        errors.append(_m(lang, "Counted quantity: use a dot for decimals, for example 2.5", "الكمية المعدودة: استخدم النقطة للكسور، مثلاً 2.5"))
+        return None
+    try:
+        d = Decimal(s)
+    except InvalidOperation:
+        errors.append(_m(lang, f"Counted quantity: not a number ({raw})", f"الكمية المعدودة: ليست رقماً ({raw})"))
+        return None
+    if d < 0:
+        errors.append(_m(lang, "Counted quantity: cannot be below 0", "الكمية المعدودة: لا يمكن أن تكون أقل من 0"))
+        return None
+    if d != d.quantize(Decimal("0.001")):
+        errors.append(_m(lang, "Counted quantity: at most 3 decimals", "الكمية المعدودة: 3 خانات عشرية كحد أقصى"))
+        return None
+    if d > Decimal("1000000"):
+        errors.append(_m(lang, "Counted quantity: too large", "الكمية المعدودة: الرقم كبير جداً"))
+        return None
+    return float(d)
+
+
+def _branch_or_404(db: Session, branch_id: int, lang: str) -> Branch:
+    branch = db.query(Branch).filter(Branch.id == branch_id).first()
+    if not branch:
+        raise HTTPException(status_code=404, detail=_m(lang, "Branch not found", "الفرع غير موجود"))
+    return branch
+
+
+def _check_stock(db: Session, csv_text: str, lang: str, branch_id: int) -> dict:
+    keys, unknown, rows = _parse_csv(csv_text, lang, _STOCK_HEADER_MAP)
+    if "sku" not in keys or "counted_qty" not in keys:
+        raise HTTPException(
+            status_code=400,
+            detail=_m(
+                lang,
+                "The first row must hold the column names, with at least SKU and Counted quantity. Download the count sheet.",
+                "الصف الأول يجب أن يحتوي أسماء الأعمدة، وعلى الأقل رمز الصنف والكمية المعدودة. حمّل ورقة الجرد.",
+            ),
+        )
+    items: dict[str, Item] = {}
+    for it in db.query(Item).all():
+        items.setdefault(it.sku.lower(), it)
+    on_hand = {s.item_id: s.qty for s in db.query(BranchStock).filter(BranchStock.branch_id == branch_id).all()}
+
+    seen: dict[str, int] = {}
+    out_rows: list[dict] = []
+    ready: list[tuple[Item, float]] = []
+    for line_no, r in rows:
+        errors: list[str] = []
+        sku = r.get("sku", "")
+        item = items.get(sku.lower()) if sku else None
+        if not sku:
+            errors.append(_m(lang, "SKU is empty", "رمز الصنف فارغ"))
+        elif sku.lower() in seen:
+            errors.append(_m(lang, f"Same SKU as row {seen[sku.lower()]}", f"نفس رمز الصنف في الصف {seen[sku.lower()]}"))
+        elif not item:
+            errors.append(_m(lang, "No part with this SKU. Add the part first.", "لا توجد قطعة بهذا الرمز. أضف القطعة أولاً."))
+        elif item.item_type != "part":
+            errors.append(_m(lang, "This is a service; services have no stock", "هذه خدمة، والخدمات ليس لها مخزون"))
+        if sku:
+            seen.setdefault(sku.lower(), line_no)
+        counted = _quantity(r.get("counted_qty", ""), lang, errors)
+        system_qty = on_hand.get(item.id, 0.0) if item and item.item_type == "part" else None
+        if errors:
+            status = "error"
+        elif counted is None:
+            status = "skip"  # empty cell: this part was not counted, its stock stays as it is
+        elif abs(counted - (system_qty or 0.0)) < 1e-6:
+            status = "same"
+        else:
+            status = "change"
+        out_rows.append(
+            {
+                "row": line_no,
+                "sku": sku,
+                "name_en": item.name_en if item else "",
+                "name_ar": item.name_ar if item else "",
+                "status": status,
+                "errors": errors,
+                "system_qty": system_qty,
+                "counted_qty": counted,
+            }
+        )
+        if status in ("change", "same"):
+            ready.append((item, counted))
+    counts = {s: sum(1 for x in out_rows if x["status"] == s) for s in ("change", "same", "skip", "error")}
+    return {"rows": out_rows, "counts": counts, "unknown_columns": unknown, "_ready": ready}
+
+
+@router.get("/stock-sheet.csv")
+def stock_sheet(
+    branch_id: int = Query(...),
+    lang: str = Query(default="en"),
+    db: Session = Depends(get_db),
+    _user: User = Depends(require_roles(SETUP_ROLES)),
+):
+    """Count sheet for one branch: every active part, sorted by shelf, with the quantity in the system now
+    and an empty Counted quantity column to fill in."""
+    lang = "ar" if lang == "ar" else "en"
+    branch = _branch_or_404(db, branch_id, lang)
+    on_hand = {s.item_id: s.qty for s in db.query(BranchStock).filter(BranchStock.branch_id == branch.id).all()}
+    parts = (
+        db.query(Item)
+        .filter(Item.item_type == "part", Item.is_active.is_(True))
+        .order_by(Item.shelf_location, Item.name_en)
+        .all()
+    )
+    rows: list[list] = [[ar if lang == "ar" else en for _, en, ar in STOCK_COLUMNS]]
+    for p in parts:
+        rows.append(
+            [
+                p.sku,
+                (p.name_ar or p.name_en) if lang == "ar" else (p.name_en or p.name_ar),
+                p.shelf_location or "",
+                _UNIT_AR.get(p.unit, p.unit) if lang == "ar" else p.unit,
+                _qty_text(on_hand.get(p.id, 0.0)),
+                "",
+            ]
+        )
+    code = "".join(ch for ch in branch.code if ch.isascii() and (ch.isalnum() or ch in "-_")) or f"branch{branch.id}"
+    return csv_response(f"stock-count-{code}-{lang}.csv", rows)
+
+
+class StockImportIn(BaseModel):
+    csv_text: str = Field(max_length=MAX_CHARS)
+    branch_id: int
+    notes: str = Field(default="", max_length=500)
+
+
+@router.post("/import-stock")
+def import_stock(
+    body: StockImportIn,
+    commit: bool = Query(default=False),
+    lang: str = Query(default="en"),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(SETUP_ROLES)),
+):
+    """Check a count file (commit=false) or post it as one stock count for the branch (commit=true).
+    Each counted part gets that quantity; empty cells leave a part as it is. A file with any error row
+    changes nothing. Posting the same file twice changes nothing the second time."""
+    lang = "ar" if lang == "ar" else "en"
+    branch = _branch_or_404(db, body.branch_id, lang)
+    report = _check_stock(db, body.csv_text, lang, branch.id)
+    ready = report.pop("_ready")
+    report["count_no"] = None
+    report["adjusted"] = 0
+    if not commit:
+        return report
+    if report["counts"]["error"]:
+        raise HTTPException(
+            status_code=400,
+            detail=_m(lang, "Fix the rows with errors first. Nothing was changed.", "صحح الصفوف التي فيها أخطاء أولاً. لم يتغير أي شيء."),
+        )
+    if not ready:
+        raise HTTPException(
+            status_code=400,
+            detail=_m(lang, "No counted quantities in the file. Fill in the Counted quantity column.", "لا توجد كميات معدودة في الملف. املأ عمود الكمية المعدودة."),
+        )
+    sc = StockCount(
+        count_no=_next_no(db, StockCount, StockCount.count_no, "CNT"),
+        branch_id=branch.id,
+        status="completed",
+        notes=(body.notes.strip() or "Imported from Excel (CSV)")[:500],
+        user_id=user.id,
+    )
+    db.add(sc)
+    db.flush()
+    adjusted = 0
+    for item, counted in ready:
+        stock = get_or_create_stock(db, branch.id, item.id)
+        system_qty = stock.qty  # read again now, so a sale made since the check is counted correctly
+        var = round(counted - system_qty, 4)
+        db.add(
+            StockCountLine(
+                stock_count_id=sc.id,
+                item_id=item.id,
+                system_qty=system_qty,
+                counted_qty=counted,
+                variance_qty=var,
+            )
+        )
+        if abs(var) > 1e-6:
+            adjust_stock(
+                db,
+                branch_id=branch.id,
+                item=item,
+                qty_delta=var,
+                movement_type="count_variance",
+                reference_type="stock_count",
+                reference_id=sc.id,
+                notes=f"Stock Count {sc.count_no} (file)",
+                user_id=user.id,
+            )
+            adjusted += 1
+    db.commit()
+    report["count_no"] = sc.count_no
+    report["adjusted"] = adjusted
+    return report

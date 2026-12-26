@@ -9,6 +9,13 @@ describe('brandInitials', () => {
     expect(brandInitials('  great wall motors ')).toBe('GW');
   });
 
+  it('keeps short names in capitals whole', () => {
+    expect(brandInitials('BMW')).toBe('BMW');
+    expect(brandInitials('GMC')).toBe('GMC');
+    expect(brandInitials('MG')).toBe('MG');
+    expect(brandInitials('Kia')).toBe('K');
+  });
+
   it('shows ? for an empty name', () => {
     expect(brandInitials('')).toBe('?');
     expect(brandInitials('   ')).toBe('?');

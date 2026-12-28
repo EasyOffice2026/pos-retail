@@ -315,7 +315,7 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
             <form onSubmit={addUser} className="border-t border-slate-100 pt-4 space-y-2.5">
               <div className="font-bold text-slate-800">{t(lang, 'Add User', 'إضافة مستخدم')}</div>
               <div className="grid grid-cols-2 gap-2">
-                <input required placeholder={tr('username', lang)} value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200" />
+                <input required autoComplete="off" placeholder={tr('username', lang)} value={uName} onChange={(e) => setUName(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200" />
                 <input required placeholder={t(lang, 'Full Name', 'الاسم الكامل')} value={uFull} onChange={(e) => setUFull(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200" />
                 <select value={uRole} onChange={(e) => setURole(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 bg-white">
                   <option value="admin">{trRole('admin', lang)}</option>
@@ -327,8 +327,8 @@ export function SettingsPage({ lang, currentUser, onBranchesChanged }: Props) {
                   <option value="">{tr('allBranches', lang)}</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{lang === 'ar' ? b.name_ar : b.name_en}</option>)}
                 </select>
-                <input placeholder={t(lang, 'PIN (optional)', 'رمز الكاشير (اختياري)')} value={uPin} onChange={(e) => setUPin(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 font-mono" />
-                <input required type="password" placeholder={tr('password', lang)} value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200" />
+                <input autoComplete="new-password" placeholder={t(lang, 'PIN (optional)', 'رمز الكاشير (اختياري)')} value={uPin} onChange={(e) => setUPin(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200 font-mono" />
+                <input required type="password" autoComplete="new-password" placeholder={tr('password', lang)} value={uPass} onChange={(e) => setUPass(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-200" />
               </div>
               <button type="submit" className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition">
                 {t(lang, 'Create User', 'إنشاء المستخدم')}

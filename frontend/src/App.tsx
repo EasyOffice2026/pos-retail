@@ -105,8 +105,10 @@ export function App() {
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'en' ? 'ar' : 'en'))}
         onSuccess={(u) => {
-          // Every login starts on the POS screen, never on the page the previous user left open
+          // Every login starts on the POS screen, never on the page the previous user left open,
+          // and with the slide-in menu closed (its backdrop would swallow the first click)
           setPage('pos');
+          setSidebarOpen(false);
           setUser(u);
           loadBranches(u).catch(() => {});
         }}
@@ -227,6 +229,7 @@ export function App() {
               setToken(null);
               setUser(null);
               setPage('pos');
+              setSidebarOpen(false);
             }}
             title={tr('logout', lang)}
             className="p-1.5 rounded-lg text-slate-400 hover:bg-red-500/20 hover:text-red-400 transition"

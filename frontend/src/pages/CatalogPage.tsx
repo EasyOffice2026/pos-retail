@@ -339,6 +339,8 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
             <Layers className="w-4 h-4" />
             {t(lang, 'Car Structure', 'هيكل السيارة')}
           </button>
+          {/* Changing the catalogue is for admin, manager and storekeeper (the API refuses a cashier too) */}
+          {canSeeCosts && (
           <button
             onClick={() => {
               setTaxMsg('');
@@ -349,6 +351,8 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
             <Settings2 className="w-4 h-4 text-blue-600" />
             {t(lang, 'Makes / Models / Systems', 'الشركات / الموديلات / الأقسام')}
           </button>
+          )}
+          {canSeeCosts && (
           <button
             onClick={openNew}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md shadow-blue-600/20 hover:brightness-105 transition"
@@ -356,6 +360,7 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
             <Plus className="w-4 h-4" />
             {t(lang, 'Add Part / Service', 'إضافة قطعة / خدمة')}
           </button>
+          )}
         </div>
       </div>
 
@@ -542,9 +547,11 @@ export function CatalogPage({ lang, branchId, canSeeCosts }: Props) {
                     )}
                   </td>
                   <td className="py-3 px-4 text-end">
+                    {canSeeCosts && (
                     <button onClick={() => openEdit(it)} className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 transition">
                       {t(lang, 'Edit', 'تعديل')}
                     </button>
+                    )}
                   </td>
                 </tr>
               ))

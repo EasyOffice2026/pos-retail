@@ -105,6 +105,8 @@ export function App() {
         lang={lang}
         onToggleLang={() => setLang((l) => (l === 'en' ? 'ar' : 'en'))}
         onSuccess={(u) => {
+          // Every login starts on the POS screen, never on the page the previous user left open
+          setPage('pos');
           setUser(u);
           loadBranches(u).catch(() => {});
         }}
@@ -224,6 +226,7 @@ export function App() {
             onClick={() => {
               setToken(null);
               setUser(null);
+              setPage('pos');
             }}
             title={tr('logout', lang)}
             className="p-1.5 rounded-lg text-slate-400 hover:bg-red-500/20 hover:text-red-400 transition"
@@ -314,7 +317,7 @@ export function App() {
           {page === 'purchasing' && canSeeCosts && <PurchasingPage lang={lang} branchId={branchId} />}
           {page === 'customers' && <CustomersPage lang={lang} branchId={branchId} />}
           {page === 'reports' && canSeeCosts && <ReportsPage lang={lang} branchId={branchId} canExport={canExport} />}
-          {page === 'settings' && (
+          {page === 'settings' && (user.role === 'admin' || user.role === 'manager') && (
             <SettingsPage lang={lang} currentUser={user} onBranchesChanged={() => loadBranches(user)} />
           )}
         </main>

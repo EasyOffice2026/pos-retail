@@ -182,7 +182,10 @@ export function InventoryPage({ lang, branchId, branches, canSeeCosts }: Props) 
             ['adjust', t(lang, 'Adjust', 'تعديل')],
             ['count', t(lang, 'Stock Count', 'جرد المخزون')],
             ['transfer', t(lang, 'Transfer', 'تحويل بين الفروع')],
-          ].map(([k, label]) => (
+          ]
+            // Cashiers only look at stock: changing it is for admin, manager and storekeeper (the API refuses too)
+            .filter(([k]) => canSeeCosts || k === 'stock' || k === 'movements')
+            .map(([k, label]) => (
             <button
               key={k}
               onClick={() => {
